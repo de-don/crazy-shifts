@@ -55,15 +55,38 @@ public final class ShiftPlanner {
 				out.add(new Shift(p.id(), now, now >= 0.5 ? 0.0 : 1.0)); // an on/off rule simply flips
 				continue;
 			}
-			double next = newValue(p, madness);
-			for (int tries = 0; tries < 8 && next == now; tries++) {
-				next = newValue(p, madness); // a shift that changes nothing is a wasted shift
-			}
+			double next = newValueDifferent(p, madness, now);
 			if (next != now) {
 				out.add(new Shift(p.id(), now, next));
 			}
 		}
 		return out;
+	}
+
+	/** New value for one parameter, guaranteed different from {@code current} when possible. */
+	private double newValueDifferent(Param p, double madness, double current) {
+		if (p.kind() == Kind.INTEGER) {
+			double[] win = Safety.window(p);
+			int lo = (int) Math.ceil(win[0]);
+			int hi = (int) Math.floor(win[1]);
+			if (hi - lo + 1 <= 10) { // small discrete range: pick uniformly from the other values
+				java.util.ArrayList<Integer> choices = new java.util.ArrayList<>();
+				for (int v = lo; v <= hi; v++) {
+					if (v != Math.rint(current)) {
+						choices.add(v);
+					}
+				}
+				if (!choices.isEmpty()) {
+					return shape(p, choices.get(random.nextInt(choices.size())));
+				}
+			}
+		}
+		// Fallback: random with retries (original behavior)
+		double next = newValue(p, madness);
+		for (int tries = 0; tries < 8 && next == current; tries++) {
+			next = newValue(p, madness);
+		}
+		return next;
 	}
 
 	/** New value for one parameter (always inside the safe window). */

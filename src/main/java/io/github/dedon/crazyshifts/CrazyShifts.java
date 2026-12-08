@@ -119,10 +119,12 @@ public class CrazyShifts implements ModInitializer {
 		List<ShiftPlanner.Param> out = attributeParams();
 		out.addAll(ruleParams());
 		out.add(new ShiftPlanner.Param(TICK_RATE, 20.0, 1.0, 10000.0));
+		out.add(new ShiftPlanner.Param(WEATHER, 0.0, 0.0, 2.0, ShiftPlanner.Kind.INTEGER));
 		return out;
 	}
 
 	static final String TICK_RATE = "world/tick_rate";
+	static final String WEATHER = "world/weather";
 	static final String RULE_PREFIX = "rule/";
 	/** Game rules that only manage commands or chat output: shifting them is pointless or hides the shifts. */
 	private static final java.util.Set<String> SKIPPED_RULES = java.util.Set.of("log_admin_commands",
@@ -227,7 +229,7 @@ public class CrazyShifts implements ModInitializer {
 		return switch (pool) {
 			case "attributes" -> !id.contains("/");
 			case "rules" -> id.startsWith(RULE_PREFIX);
-			case "time" -> id.equals(TICK_RATE);
+			case "time" -> id.equals(TICK_RATE) || id.equals(WEATHER);
 			default -> true;
 		};
 	}
@@ -235,6 +237,9 @@ public class CrazyShifts implements ModInitializer {
 	static double defaultOf(String id) {
 		if (id.equals(TICK_RATE)) {
 			return 20.0;
+		}
+		if (id.equals(WEATHER)) {
+			return 0.0;
 		}
 		GameRule<?> r = rule(id);
 		if (r != null) {
@@ -244,9 +249,9 @@ public class CrazyShifts implements ModInitializer {
 		return h == null ? 0.0 : h.value().getDefaultValue();
 	}
 
-	/** Applies one value: to every online player for an attribute, to the server for a game rule or the time. */
+	/** Applies one value: to every online player for an attribute, to the server for a game rule, the time or the weather. */
 	private static void applyEverywhere(MinecraftServer server, String id, double value) {
-		if (id.equals(TICK_RATE) || id.startsWith(RULE_PREFIX)) {
+		if (id.equals(TICK_RATE) || id.startsWith(RULE_PREFIX) || id.equals(WEATHER)) {
 			applyWorldOne(server, id, value);
 		} else {
 			for (ServerPlayer p : server.getPlayerList().getPlayers()) {
@@ -299,10 +304,10 @@ public class CrazyShifts implements ModInitializer {
 		}
 	}
 
-	/** Re-applies every stored game rule and the tick rate (the tick rate is not kept by the game across restarts). */
+	/** Re-applies every stored game rule, the tick rate and the weather (the tick rate and weather are not kept by the game across restarts). */
 	void applyWorld(MinecraftServer server) {
 		state.values().forEach((id, value) -> {
-			if (id.equals(TICK_RATE) || id.startsWith(RULE_PREFIX)) {
+			if (id.equals(TICK_RATE) || id.startsWith(RULE_PREFIX) || id.equals(WEATHER)) {
 				applyWorldOne(server, id, value);
 			}
 		});
@@ -312,6 +317,13 @@ public class CrazyShifts implements ModInitializer {
 	private static void applyWorldOne(MinecraftServer server, String id, double value) {
 		if (id.equals(TICK_RATE)) {
 			server.tickRateManager().setTickRate((float) value);
+			return;
+		}
+		if (id.equals(WEATHER)) {
+			int weather = (int) Math.round(value);
+			boolean raining = weather >= 1;
+			boolean thundering = weather == 2;
+			server.setWeatherParameters(6000, 12000, raining, thundering);
 			return;
 		}
 		GameRule rule = rule(id);
@@ -406,12 +418,23 @@ public class CrazyShifts implements ModInitializer {
 		if (id.equals(TICK_RATE)) {
 			return "tick rate (time speed)";
 		}
+		if (id.equals(WEATHER)) {
+			return "weather";
+		}
 		String s = id.contains(":") ? id.substring(id.indexOf(':') + 1) : id;
 		return (id.startsWith(RULE_PREFIX) ? "gamerule " : "") + s.replace('_', ' ');
 	}
 
-	/** A value for chat: on/off for boolean game rules, a plain number otherwise. */
+	/** A value for chat: on/off for boolean game rules, clear/rain/thunderstorm for weather, a plain number otherwise. */
 	static String fmt(String id, double v) {
+		if (id.equals(WEATHER)) {
+			int w = (int) Math.round(v);
+			return switch (w) {
+				case 1 -> "rain";
+				case 2 -> "thunderstorm";
+				default -> "clear";
+			};
+		}
 		GameRule<?> r = rule(id);
 		if (r != null && r.defaultValue() instanceof Boolean) {
 			return v >= 0.5 ? "on" : "off";

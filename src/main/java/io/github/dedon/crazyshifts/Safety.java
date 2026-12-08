@@ -30,6 +30,8 @@ public final class Safety {
 			java.util.Map.entry("camera_distance", new double[] { 0.0, 32.0 }),
 			// Time: ticks per second (20 = normal). Below 2 the world crawls, above 60 a weak PC cannot keep up.
 			java.util.Map.entry("world/tick_rate", new double[] { 2.0, 60.0 }),
+			// Weather: 0 = clear, 1 = rain, 2 = thunderstorm.
+			java.util.Map.entry("world/weather", new double[] { 0.0, 2.0 }),
 			// Integer game rules (found by the id after the namespace).
 			java.util.Map.entry("max_entity_cramming", new double[] { 0.0, 100.0 }),
 			java.util.Map.entry("max_minecart_speed", new double[] { 1.0, 50.0 }),

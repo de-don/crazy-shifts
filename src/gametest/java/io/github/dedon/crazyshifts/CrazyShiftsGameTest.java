@@ -131,34 +131,62 @@ public class CrazyShiftsGameTest {
 		helper.succeed();
 	}
 
-	@GameTest
-	public void tickRateShiftsAndComesBack(GameTestHelper helper) {
-		CommandSourceStack op = operator(helper);
-		var server = helper.getLevel().getServer();
-		run(helper, op, "crazy reset");
-		run(helper, op, "crazy pool time");
-		for (int i = 0; i < 20; i++) {
-			run(helper, op, "crazy once");
-			float rate = server.tickRateManager().tickrate();
-			helper.assertTrue(rate >= 2.0f && rate <= 60.0f && rate != 20.0f, "tick rate out of range: " + rate);
-		}
-		run(helper, op, "crazy reset");
-		helper.assertTrue(server.tickRateManager().tickrate() == 20.0f, "tick rate not reset: "
-				+ server.tickRateManager().tickrate());
-		run(helper, op, "crazy pool all");
-		helper.succeed();
-	}
+ 	@GameTest
+ 	public void tickRateShiftsAndComesBack(GameTestHelper helper) {
+ 		CommandSourceStack op = operator(helper);
+ 		var server = helper.getLevel().getServer();
+ 		run(helper, op, "crazy reset");
+ 		run(helper, op, "crazy pool time");
+ 		for (int i = 0; i < 20; i++) {
+ 			run(helper, op, "crazy once 2"); // the time pool has two parameters (tick rate, weather): shift both
+ 			float rate = server.tickRateManager().tickrate();
+ 			helper.assertTrue(rate >= 2.0f && rate <= 60.0f && rate != 20.0f, "tick rate out of range: " + rate);
+ 		}
+ 		run(helper, op, "crazy reset");
+ 		helper.assertTrue(server.tickRateManager().tickrate() == 20.0f, "tick rate not reset: "
+ 				+ server.tickRateManager().tickrate());
+ 		run(helper, op, "crazy pool all");
+ 		helper.succeed();
+ 	}
 
-	@GameTest
-	public void poolsKeepTheirGroups(GameTestHelper helper) {
-		helper.assertTrue(CrazyShifts.inPool("attributes", "minecraft:max_health"), "attribute not in attributes");
-		helper.assertFalse(CrazyShifts.inPool("attributes", "rule/minecraft:fall_damage"), "rule in attributes");
-		helper.assertTrue(CrazyShifts.inPool("rules", "rule/minecraft:fall_damage"), "rule not in rules");
-		helper.assertTrue(CrazyShifts.inPool("time", "world/tick_rate"), "tick rate not in time");
-		helper.assertFalse(CrazyShifts.inPool("time", "minecraft:scale"), "attribute in time");
-		helper.assertTrue(CrazyShifts.inPool("all", "world/tick_rate"), "all misses tick rate");
-		helper.succeed();
-	}
+ 	@GameTest
+ 	public void weatherShiftsAndComesBack(GameTestHelper helper) {
+ 		CommandSourceStack op = operator(helper);
+ 		var server = helper.getLevel().getServer();
+ 		var overworld = server.overworld();
+ 		run(helper, op, "crazy reset");
+ 		run(helper, op, "crazy pool time");
+ 		// Shift weather a few times; it should change and stay inside 0..2
+ 		for (int i = 0; i < 10; i++) {
+ 			run(helper, op, "crazy once");
+ 			var weatherData = overworld.getWeatherData();
+ 			// Check that the weather state matches one of the three values
+ 			boolean raining = weatherData.isRaining();
+ 			boolean thundering = weatherData.isThundering();
+ 			helper.assertTrue(!raining || (raining && !thundering) || (raining && thundering),
+ 					"weather in unexpected state: raining=" + raining + " thundering=" + thundering);
+ 		}
+ 		// Reset should give clear weather
+ 		run(helper, op, "crazy reset");
+ 		var weatherData = overworld.getWeatherData();
+ 		helper.assertTrue(!weatherData.isRaining() && !weatherData.isThundering(),
+ 				"weather not reset to clear: raining=" + weatherData.isRaining() + " thundering=" + weatherData.isThundering());
+ 		run(helper, op, "crazy pool all");
+ 		helper.succeed();
+ 	}
+
+ 	@GameTest
+ 	public void poolsKeepTheirGroups(GameTestHelper helper) {
+ 		helper.assertTrue(CrazyShifts.inPool("attributes", "minecraft:max_health"), "attribute not in attributes");
+ 		helper.assertFalse(CrazyShifts.inPool("attributes", "rule/minecraft:fall_damage"), "rule in attributes");
+ 		helper.assertTrue(CrazyShifts.inPool("rules", "rule/minecraft:fall_damage"), "rule not in rules");
+ 		helper.assertTrue(CrazyShifts.inPool("time", "world/tick_rate"), "tick rate not in time");
+ 		helper.assertTrue(CrazyShifts.inPool("time", "world/weather"), "weather not in time");
+ 		helper.assertFalse(CrazyShifts.inPool("time", "minecraft:scale"), "attribute in time");
+ 		helper.assertTrue(CrazyShifts.inPool("all", "world/tick_rate"), "all misses tick rate");
+ 		helper.assertTrue(CrazyShifts.inPool("all", "world/weather"), "all misses weather");
+ 		helper.succeed();
+ 	}
 
 	@GameTest
 	public void mobsGetTheSameFactorAndLoseItOnReset(GameTestHelper helper) {

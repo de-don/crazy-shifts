@@ -2,6 +2,7 @@ package io.github.dedon.crazyshifts;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -147,13 +148,44 @@ class ShiftLogicTest {
 		}
 	}
 
-	@Test
-	void tickRateIsKeptPlayable() {
-		ShiftPlanner planner = new ShiftPlanner(new Random(9));
-		ShiftPlanner.Param rate = new ShiftPlanner.Param("world/tick_rate", 20, 1, 10000);
-		for (int i = 0; i < 3000; i++) {
-			double v = planner.newValue(rate, 3.0);
-			assertTrue(v >= 2.0 && v <= 60.0, "tick rate " + v);
-		}
-	}
-}
+ 	@Test
+ 	void tickRateIsKeptPlayable() {
+ 		ShiftPlanner planner = new ShiftPlanner(new Random(9));
+ 		ShiftPlanner.Param rate = new ShiftPlanner.Param("world/tick_rate", 20, 1, 10000);
+ 		for (int i = 0; i < 3000; i++) {
+ 			double v = planner.newValue(rate, 3.0);
+ 			assertTrue(v >= 2.0 && v <= 60.0, "tick rate " + v);
+ 		}
+ 	}
+
+ 	@Test
+ 	void weatherStaysInRangeAndChanges() {
+ 		ShiftPlanner planner = new ShiftPlanner(new Random(10));
+ 		ShiftPlanner.Param weather = new ShiftPlanner.Param("world/weather", 0, 0, 2, ShiftPlanner.Kind.INTEGER);
+ 		double[] win = Safety.window(weather);
+ 		assertEquals(0.0, win[0]);
+ 		assertEquals(2.0, win[1]);
+ 		boolean saw0 = false, saw1 = false, saw2 = false;
+ 		for (int i = 0; i < 2000; i++) {
+ 			double v = planner.newValue(weather, 3.0);
+ 			assertTrue(v >= 0.0 && v <= 2.0, "weather " + v);
+ 			if (v == 0.0) saw0 = true;
+ 			else if (v == 1.0) saw1 = true;
+ 			else if (v == 2.0) saw2 = true;
+ 		}
+ 		assertTrue(saw0 && saw1 && saw2, "not all weather values produced");
+ 	}
+
+ 	@Test
+ 	void weatherShiftNeverEqualsCurrent() {
+ 		ShiftPlanner planner = new ShiftPlanner(new Random(11));
+ 		ShiftPlanner.Param weather = new ShiftPlanner.Param("world/weather", 0, 0, 2, ShiftPlanner.Kind.INTEGER);
+ 		for (double current : new double[] { 0.0, 1.0, 2.0 }) {
+ 			for (int i = 0; i < 500; i++) {
+ 				List<ShiftPlanner.Shift> shifts = planner.plan(List.of(weather), id -> current, 1, 1.0);
+ 				assertEquals(1, shifts.size());
+ 				assertNotEquals(current, shifts.get(0).newValue(), "weather shift produced same value: " + current);
+ 			}
+ 		}
+ 	}
+ }
