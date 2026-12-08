@@ -23,11 +23,29 @@ public final class Safety {
 			java.util.Map.entry("scale", new double[] { 0.1, 8.0 }),
 			java.util.Map.entry("gravity", new double[] { 0.005, 0.5 }),
 			java.util.Map.entry("jump_strength", new double[] { 0.0, 3.0 }),
-			java.util.Map.entry("movement_speed", new double[] { 0.01, 1.0 }),
+			java.util.Map.entry("movement_speed", new double[] { 0.01, 2.0 }),
 			java.util.Map.entry("step_height", new double[] { 0.0, 10.0 }),
 			java.util.Map.entry("block_interaction_range", new double[] { 0.5, 64.0 }),
 			java.util.Map.entry("entity_interaction_range", new double[] { 0.5, 64.0 }),
-			java.util.Map.entry("camera_distance", new double[] { 0.0, 32.0 }));
+			java.util.Map.entry("camera_distance", new double[] { 0.0, 32.0 }),
+			// Parameters that default to 0 and have a +-1024 game range: crazy, but not absurd.
+			java.util.Map.entry("luck", new double[] { -50.0, 50.0 }),
+			java.util.Map.entry("armor", new double[] { 0.0, 60.0 }),
+			java.util.Map.entry("armor_toughness", new double[] { 0.0, 40.0 }),
+			java.util.Map.entry("max_absorption", new double[] { 0.0, 60.0 }),
+			java.util.Map.entry("mining_efficiency", new double[] { 0.0, 100.0 }),
+			java.util.Map.entry("submerged_mining_speed", new double[] { 0.0, 20.0 }),
+			java.util.Map.entry("block_break_speed", new double[] { 0.0, 100.0 }),
+			java.util.Map.entry("attack_damage", new double[] { 0.0, 200.0 }),
+			java.util.Map.entry("attack_knockback", new double[] { 0.0, 10.0 }),
+			java.util.Map.entry("safe_fall_distance", new double[] { 0.0, 200.0 }),
+			java.util.Map.entry("waypoint_transmit_range", new double[] { 0.0, 1000.0 }),
+			java.util.Map.entry("waypoint_receive_range", new double[] { 0.0, 1000.0 }),
+			java.util.Map.entry("follow_range", new double[] { 0.0, 256.0 }),
+			java.util.Map.entry("flying_speed", new double[] { 0.0, 2.0 }),
+			java.util.Map.entry("sneaking_speed", new double[] { 0.0, 1.0 }),
+			java.util.Map.entry("name_tag_distance", new double[] { 0.0, 256.0 }),
+			java.util.Map.entry("below_name_distance", new double[] { 0.0, 256.0 }));
 
 	/** {min, max} window for a parameter. */
 	public static double[] window(ShiftPlanner.Param p) {

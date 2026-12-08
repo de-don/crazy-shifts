@@ -98,6 +98,27 @@ class ShiftLogicTest {
 	}
 
 	@Test
+	void zeroDefaultParametersStayInATamedRange() {
+		ShiftPlanner planner = new ShiftPlanner(new Random(6));
+		ShiftPlanner.Param absorption = new ShiftPlanner.Param("minecraft:max_absorption", 0, 0, 2048);
+		ShiftPlanner.Param mining = new ShiftPlanner.Param("minecraft:mining_efficiency", 0, 0, 1024);
+		for (int i = 0; i < 3000; i++) {
+			assertTrue(planner.newValue(absorption, 3.0) <= 60.0);
+			assertTrue(planner.newValue(mining, 3.0) <= 100.0);
+		}
+	}
+
+	@Test
+	void aShiftNeverLeavesTheValueUnchanged() {
+		ShiftPlanner planner = new ShiftPlanner(new Random(7));
+		for (int i = 0; i < 2000; i++) {
+			for (ShiftPlanner.Shift s : planner.plan(List.of(SPEED, HEALTH, SCALE), id -> 1.0, 3, 0.05)) {
+				assertFalse(s.oldValue() == s.newValue(), s.toString());
+			}
+		}
+	}
+
+	@Test
 	void anUntouchedParameterFallsBackToItsDefault() {
 		assertEquals(20.0, new ShiftState().get("minecraft:max_health", 20.0));
 	}

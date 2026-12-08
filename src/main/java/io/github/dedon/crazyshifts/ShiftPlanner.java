@@ -38,10 +38,18 @@ public final class ShiftPlanner {
 		java.util.ArrayList<Param> pool = new java.util.ArrayList<>(params);
 		java.util.Collections.shuffle(pool, random);
 		java.util.ArrayList<Shift> out = new java.util.ArrayList<>();
-		for (int i = 0; i < Math.min(count, pool.size()); i++) {
-			Param p = pool.get(i);
+		for (Param p : pool) {
+			if (out.size() >= count) {
+				break;
+			}
 			double now = current.applyAsDouble(p.id());
-			out.add(new Shift(p.id(), now, newValue(p, madness)));
+			double next = newValue(p, madness);
+			for (int tries = 0; tries < 8 && next == now; tries++) {
+				next = newValue(p, madness); // a shift that changes nothing is a wasted shift
+			}
+			if (next != now) {
+				out.add(new Shift(p.id(), now, next));
+			}
 		}
 		return out;
 	}
