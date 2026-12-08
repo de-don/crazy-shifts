@@ -20,6 +20,7 @@ import java.util.Map;
  *     <li>{@code /crazy once [count]} — one shift right now.</li>
  *     <li>{@code /crazy pool <all|attributes|rules|time>} — what may be shifted: player attributes, game rules,
  *     the tick rate (time speed) or everything (default).</li>
+ *     <li>{@code /crazy mobs <on|off>} — whether attribute shifts also apply to mobs (default on).</li>
  *     <li>{@code /crazy status} — run state and every shifted parameter.</li>
  *     <li>{@code /crazy reset} — emergency: all parameters back to the defaults.</li>
  * </ul>
@@ -48,6 +49,9 @@ public final class CrazyCommand {
 						.then(Commands.literal("attributes").executes(ctx -> pool(ctx, mod, "attributes")))
 						.then(Commands.literal("rules").executes(ctx -> pool(ctx, mod, "rules")))
 						.then(Commands.literal("time").executes(ctx -> pool(ctx, mod, "time"))))
+				.then(Commands.literal("mobs")
+						.then(Commands.literal("on").executes(ctx -> mobs(ctx, mod, true)))
+						.then(Commands.literal("off").executes(ctx -> mobs(ctx, mod, false))))
 				.then(Commands.literal("status").executes(ctx -> status(ctx, mod)))
 				.then(Commands.literal("reset").executes(ctx -> reset(ctx, mod))));
 	}
@@ -83,12 +87,20 @@ public final class CrazyCommand {
 		return 1;
 	}
 
+	private static int mobs(CommandContext<CommandSourceStack> ctx, CrazyShifts mod, boolean on) {
+		mod.setMobs(on, ctx.getSource().getServer());
+		ctx.getSource().sendSuccess(() -> Component.literal("Crazy Shifts: attribute shifts "
+				+ (on ? "apply to mobs too" : "apply to players only")), true);
+		return 1;
+	}
+
 	private static int status(CommandContext<CommandSourceStack> ctx, CrazyShifts mod) {
 		CommandSourceStack s = ctx.getSource();
 		s.sendSuccess(() -> Component.literal("Crazy Shifts: " + (mod.isRunning()
 				? "running, every " + mod.intervalSeconds() + " s, " + mod.perShift() + " at a time, madness "
 						+ mod.madness()
-				: "stopped") + "; pool: " + mod.pool() + "; "
+				: "stopped") + "; pool: " + mod.pool() + "; mobs: "
+				+ (mod.mobs() ? "on" : "off") + "; "
 				+ mod.state().values().size() + " parameter(s) shifted"), false);
 		for (Map.Entry<String, Double> e : mod.state().values().entrySet()) {
 			s.sendSuccess(() -> Component.literal("  " + CrazyShifts.pretty(e.getKey()) + ": "

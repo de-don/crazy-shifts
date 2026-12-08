@@ -33,9 +33,13 @@ again. Idea and requirements: `~/Projects/minecraft-mod-ideas/crazy-shifts.md`.
   0.1..8, gravity, jump, speed, reach have tighter limits than the game's own ranges; everything else is clamped to
   the game range and +-1e4. `/crazy reset` is the admin's emergency exit.
 
+## Mobs (2026-12-08)
+- Players: `setBaseValue(absolute)`. Mobs: permanent `AttributeModifier` with id `crazyshifts:shift` (ADD_MULTIPLIED_TOTAL = value/default-1, or ADD_VALUE when the default is 0), because every mob type has its own base. Reconciled on `ServerEntityEvents.ENTITY_LOAD` (new spawns, chunk loads; also removes stale modifiers when the state is empty) and for all loaded mobs after a shift/reset/`/crazy mobs`. `AttributeModifier`, `AttributeInstance`, `Operation` identical on 26.1-26.3.
+- Not done: per-mob-type shifts, mob-only attributes (follow_range is shifted like the rest), a mob-specific safe window (the game's own attribute range clamps).
+
 ## Next (not built)
 1. World border (API identical on 26.1-26.3), day time / weather, `/crazy pool` presets in the settings screen.
-2. Mobs and new spawns; per-player mode (the user chose global for now).
+2. Per-player mode (the user chose global for now).
 3. Block properties (needs a client mod and a sync packet), then items, loot.
 4. Settings screen (Cloth Config as in the older mods) and the shift log.
 5. Release: Modrinth page, per-version file decisions as in `~/.hermes/skills/software-development/fabric-mod-release`.

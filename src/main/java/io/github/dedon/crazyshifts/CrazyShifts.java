@@ -2,6 +2,7 @@ package io.github.dedon.crazyshifts;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -13,7 +14,13 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.entity.ai.attributes.RangedAttribute;
 import net.minecraft.world.level.gamerules.GameRule;
 import net.minecraft.world.level.storage.LevelResource;
@@ -34,6 +41,11 @@ import java.util.Random;
  * gravity, reach...), the <b>game rules</b> (on/off and whole-number rules) and the <b>time</b> (tick rate). The
  * lists are read from the game's registries at run time, never from hard-coded constants, so the same jar picks up
  * what a newer Minecraft adds (26.2 and 26.3 add five attributes).
+ *
+ * <p><b>Mobs</b> get the same attribute shifts, including mobs spawned later, so a "x0.2 size, x5 speed" world means
+ * the zombies too. Players get the absolute value (their base is set); a mob has its own base (a cow has 10 health,
+ * a zombie 20), so a mob gets a permanent modifier of the same <i>factor</i> (value / default), or the same added
+ * amount for parameters whose default is 0. {@code /crazy mobs off} limits the shifts to players.
  *
  * <p>Everything runs on the logical server, so it works the same in single player (the built-in server) and on a
  * dedicated server; clients do not need the mod. Parameter ids: plain {@code minecraft:max_health} for an
@@ -58,10 +70,14 @@ public class CrazyShifts implements ModInitializer {
 	private int perShift = 1;
 	private double madness = 1.0;
 	private String pool = "all"; // all | attributes | rules | time
+	private boolean mobs = true;
+	static final Identifier MOB_MODIFIER = Identifier.fromNamespaceAndPath(MOD_ID, "shift");
+	static CrazyShifts instance;
 	private int ticksToNext;
 
 	@Override
 	public void onInitialize() {
+		instance = this;
 		CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, environment) ->
 				CrazyCommand.register(dispatcher, this));
 
@@ -74,6 +90,13 @@ public class CrazyShifts implements ModInitializer {
 			LOGGER.info("Crazy Shifts: {} saved shift(s) loaded", state.values().size());
 		});
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> save());
+
+		// Every mob that enters a world (new spawn or loaded chunk) gets the current shifts, or has stale ones removed.
+		ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
+			if (entity instanceof LivingEntity living && !(entity instanceof Player)) {
+				applyToMob(living);
+			}
+		});
 
 		// A joining player gets the accumulated values (they may have been offline for several shifts).
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> applyTo(handler.player));
@@ -229,6 +252,50 @@ public class CrazyShifts implements ModInitializer {
 			for (ServerPlayer p : server.getPlayerList().getPlayers()) {
 				applyOne(p, id, value);
 			}
+			if (instance != null) {
+				instance.applyToAllMobs(server);
+			}
+		}
+	}
+
+	/** Reconciles every loaded mob with the current state (used after a shift, a reset or {@code /crazy mobs}). */
+	void applyToAllMobs(MinecraftServer server) {
+		for (ServerLevel level : server.getAllLevels()) {
+			for (LivingEntity e : level.getEntities(EntityTypeTest.forClass(LivingEntity.class), x -> true)) {
+				if (!(e instanceof Player)) {
+					applyToMob(e);
+				}
+			}
+		}
+	}
+
+	/** Gives one mob its modifiers: the factor (or added amount) of every shifted attribute; removes the rest. */
+	void applyToMob(LivingEntity mob) {
+		float healthBefore = mob.getHealth(), maxBefore = mob.getMaxHealth();
+		for (ShiftPlanner.Param p : attributeParams()) {
+			Holder<Attribute> h = holder(p.id());
+			AttributeInstance inst = h == null ? null : mob.getAttribute(h);
+			if (inst == null) {
+				continue;
+			}
+			if (!mobs || !state.values().containsKey(p.id())) {
+				inst.removeModifier(MOB_MODIFIER);
+				continue;
+			}
+			double value = state.get(p.id(), p.defaultValue());
+			AttributeModifier mod = p.defaultValue() == 0.0
+					? new AttributeModifier(MOB_MODIFIER, value, AttributeModifier.Operation.ADD_VALUE)
+					: new AttributeModifier(MOB_MODIFIER, value / p.defaultValue() - 1.0,
+							AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+			AttributeModifier old = inst.getModifier(MOB_MODIFIER);
+			if (old == null || old.amount() != mod.amount()) {
+				inst.addOrReplacePermanentModifier(mod);
+			}
+		}
+		// Max health moved: keep the same share of health (a mob at full health stays at full health).
+		float maxNow = mob.getMaxHealth();
+		if (maxNow != maxBefore && maxBefore > 0) {
+			mob.setHealth(Math.min(maxNow, healthBefore * maxNow / maxBefore));
 		}
 	}
 
@@ -267,6 +334,7 @@ public class CrazyShifts implements ModInitializer {
 		}
 		state.clear();
 		save();
+		applyToAllMobs(server);
 		return n;
 	}
 
@@ -278,6 +346,15 @@ public class CrazyShifts implements ModInitializer {
 		this.madness = madnessFactor;
 		this.ticksToNext = intervalTicks;
 		this.running = true;
+	}
+
+	void setMobs(boolean on, MinecraftServer server) {
+		this.mobs = on;
+		applyToAllMobs(server);
+	}
+
+	boolean mobs() {
+		return mobs;
 	}
 
 	void setPool(String pool) {

@@ -44,7 +44,7 @@ public class CrazyShiftsGameTest {
 		CommandSourceStack player = operator(helper).withPermission(PermissionSet.NO_PERMISSIONS);
 		for (String c : new String[] { "crazy start 30 1", "crazy start 30 2 0.5", "crazy stop", "crazy once",
 				"crazy once 3", "crazy status", "crazy reset", "crazy pool all", "crazy pool attributes",
-				"crazy pool rules", "crazy pool time" }) {
+				"crazy pool rules", "crazy pool time", "crazy mobs on", "crazy mobs off" }) {
 			helper.assertFalse(parses(helper, player, c), "/" + c + " is open to everyone");
 			helper.assertTrue(parses(helper, operator(helper), c), "/" + c + " is missing for operators");
 		}
@@ -157,6 +157,42 @@ public class CrazyShiftsGameTest {
 		helper.assertTrue(CrazyShifts.inPool("time", "world/tick_rate"), "tick rate not in time");
 		helper.assertFalse(CrazyShifts.inPool("time", "minecraft:scale"), "attribute in time");
 		helper.assertTrue(CrazyShifts.inPool("all", "world/tick_rate"), "all misses tick rate");
+		helper.succeed();
+	}
+
+	@GameTest
+	public void mobsGetTheSameFactorAndLoseItOnReset(GameTestHelper helper) {
+		CommandSourceStack op = operator(helper);
+		// Looked up by id: the EntityType constants moved to another class in 26.2 (chicken: 4 health, not 20).
+		net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.LivingEntity> type =
+				(net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.LivingEntity>) BuiltInRegistries.ENTITY_TYPE
+						.get(net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft", "chicken")).get().value();
+		net.minecraft.world.entity.LivingEntity cow = (net.minecraft.world.entity.LivingEntity) helper.spawn(type, 1, 2, 1);
+		double cowDefault = cow.getAttributeValue(Attributes.MAX_HEALTH);
+		double sizeDefault = cow.getAttributeValue(Attributes.SCALE);
+		run(helper, op, "crazy reset");
+		run(helper, op, "crazy pool attributes");
+		run(helper, op, "crazy mobs on");
+		run(helper, op, "crazy once 50");
+		double hp = CrazyShifts.instance.state().get("minecraft:max_health", 20.0);
+		double scale = CrazyShifts.instance.state().get("minecraft:scale", 1.0);
+		double wantHp = Math.max(1.0, Math.min(1024.0, cowDefault * hp / 20.0));
+		helper.assertTrue(Math.abs(cow.getAttributeValue(Attributes.MAX_HEALTH) - wantHp) < 0.01,
+				"cow max health " + cow.getAttributeValue(Attributes.MAX_HEALTH) + " want " + wantHp);
+		helper.assertTrue(Math.abs(cow.getAttributeValue(Attributes.SCALE) - sizeDefault * scale) < 0.01,
+				"cow scale " + cow.getAttributeValue(Attributes.SCALE) + " want " + sizeDefault * scale);
+		helper.assertTrue(cow.getHealth() <= cow.getMaxHealth() + 0.001f, "cow health above its maximum");
+		// a mob that spawns AFTER the shift gets it too
+		net.minecraft.world.entity.LivingEntity late = (net.minecraft.world.entity.LivingEntity) helper.spawn(type, 2, 2, 1);
+		helper.assertTrue(Math.abs(late.getAttributeValue(Attributes.MAX_HEALTH) - wantHp) < 0.01,
+				"late cow max health " + late.getAttributeValue(Attributes.MAX_HEALTH) + " want " + wantHp);
+		run(helper, op, "crazy mobs off");
+		helper.assertTrue(cow.getAttributeValue(Attributes.MAX_HEALTH) == cowDefault, "mobs off kept the shift");
+		run(helper, op, "crazy mobs on");
+		run(helper, op, "crazy reset");
+		helper.assertTrue(cow.getAttributeValue(Attributes.MAX_HEALTH) == cowDefault, "reset kept the cow shift");
+		helper.assertTrue(cow.getAttributeValue(Attributes.SCALE) == sizeDefault, "reset kept the cow size");
+		run(helper, op, "crazy pool all");
 		helper.succeed();
 	}
 }
