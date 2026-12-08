@@ -1,0 +1,16 @@
+{
+	"schemaVersion": 1,
+	"id": "crazyshifts-gametest",
+	"version": "1.0.0",
+	"name": "Crazy Shifts gametests",
+	"environment": "*",
+	"entrypoints": {
+		"fabric-gametest": [
+			"io.github.dedon.crazyshifts.CrazyShiftsGameTest"
+		]
+	},
+	"depends": {
+		"crazyshifts": "*",
+		"fabric-gametest-api-v1": "*"
+	}
+}

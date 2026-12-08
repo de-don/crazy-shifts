@@ -1,0 +1,104 @@
+package io.github.dedon.crazyshifts;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Random;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class ShiftLogicTest {
+	private static final ShiftPlanner.Param HEALTH = new ShiftPlanner.Param("minecraft:max_health", 20, 1, 1024);
+	private static final ShiftPlanner.Param SCALE = new ShiftPlanner.Param("minecraft:scale", 1, 0.0625, 16);
+	private static final ShiftPlanner.Param LUCK = new ShiftPlanner.Param("minecraft:luck", 0, -1024, 1024);
+	private static final ShiftPlanner.Param SPEED = new ShiftPlanner.Param("minecraft:movement_speed", 0.1, 0, 1024);
+
+	@Test
+	void newValuesAlwaysStayInsideTheSafeWindow() {
+		ShiftPlanner planner = new ShiftPlanner(new Random(1));
+		for (ShiftPlanner.Param p : List.of(HEALTH, SCALE, LUCK, SPEED)) {
+			double[] win = Safety.window(p);
+			for (int i = 0; i < 5000; i++) {
+				double v = planner.newValue(p, 3.0);
+				assertTrue(v >= win[0] && v <= win[1], p.id() + " out of window: " + v);
+			}
+		}
+	}
+
+	@Test
+	void healthNeverGoesBelowHalfAHeartAndSizeStaysPlayable() {
+		ShiftPlanner planner = new ShiftPlanner(new Random(2));
+		for (int i = 0; i < 5000; i++) {
+			assertTrue(planner.newValue(HEALTH, 3.0) >= 1.0);
+			double s = planner.newValue(SCALE, 3.0);
+			assertTrue(s >= 0.1 && s <= 8.0, "scale " + s);
+		}
+	}
+
+	@Test
+	void zeroMadnessKeepsTheDefault() {
+		ShiftPlanner planner = new ShiftPlanner(new Random(3));
+		assertEquals(20.0, planner.newValue(HEALTH, 0.0));
+		assertEquals(1.0, planner.newValue(SCALE, 0.0));
+	}
+
+	@Test
+	void madnessWidensTheSpread() {
+		double mild = spread(0.3), wild = spread(1.0);
+		assertTrue(wild > mild, "wild " + wild + " mild " + mild);
+	}
+
+	private static double spread(double madness) {
+		ShiftPlanner planner = new ShiftPlanner(new Random(4));
+		double max = 0;
+		for (int i = 0; i < 2000; i++) {
+			max = Math.max(max, Math.abs(Math.log(planner.newValue(SPEED, madness) / 0.1)));
+		}
+		return max;
+	}
+
+	@Test
+	void planPicksDistinctParametersAndUsesCurrentValues() {
+		ShiftPlanner planner = new ShiftPlanner(new Random(5));
+		List<ShiftPlanner.Shift> shifts = planner.plan(List.of(HEALTH, SCALE, LUCK), id -> 7.0, 2, 1.0);
+		assertEquals(2, shifts.size());
+		assertFalse(shifts.get(0).id().equals(shifts.get(1).id()));
+		assertEquals(7.0, shifts.get(0).oldValue());
+		// asking for more than exist gives all of them
+		assertEquals(3, planner.plan(List.of(HEALTH, SCALE, LUCK), id -> 0, 9, 1.0).size());
+	}
+
+	@Test
+	void stateRoundTripsThroughJsonAndAFile(@TempDir Path dir) throws Exception {
+		ShiftState s = new ShiftState();
+		s.set("minecraft:max_health", 4.0);
+		s.set("minecraft:scale", 2.5);
+		s.set("minecraft:gravity", 0.012);
+		assertEquals(s.values(), ShiftState.fromJson(s.toJson()).values());
+
+		Path f = dir.resolve("crazyshifts.json");
+		s.save(f);
+		assertEquals(s.values(), ShiftState.load(f).values());
+		assertFalse(Files.exists(dir.resolve("crazyshifts.json.tmp")));
+	}
+
+	@Test
+	void damagedStateFileNeverBreaksALoad(@TempDir Path dir) throws Exception {
+		Path f = dir.resolve("crazyshifts.json");
+		Files.writeString(f, "{\"minecraft:max_health\":4.0, junk, \"x\": NaN, \"minecraft:scale\": 3}");
+		ShiftState s = ShiftState.load(f);
+		assertEquals(4.0, s.get("minecraft:max_health", 0));
+		assertEquals(3.0, s.get("minecraft:scale", 0));
+		assertEquals(0.0, ShiftState.load(dir.resolve("missing.json")).get("anything", 0));
+	}
+
+	@Test
+	void anUntouchedParameterFallsBackToItsDefault() {
+		assertEquals(20.0, new ShiftState().get("minecraft:max_health", 20.0));
+	}
+}
