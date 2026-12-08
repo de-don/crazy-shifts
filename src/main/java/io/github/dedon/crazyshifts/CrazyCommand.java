@@ -18,8 +18,8 @@ import java.util.Map;
  *     per shift; madness 1.0 = x0.1..x10, 0.5 = milder, 2.0 = wilder (always inside the safe limits).</li>
  *     <li>{@code /crazy stop} — stop the timer (changes already made stay).</li>
  *     <li>{@code /crazy once [count]} — one shift right now.</li>
- *     <li>{@code /crazy pool <all|attributes|rules|time>} — what may be shifted: player attributes, game rules,
- *     the tick rate (time speed) or everything (default).</li>
+ *     <li>{@code /crazy pool <all|attributes|rules|time|blocks>} — what may be shifted: player attributes, game rules,
+ *     the tick rate (time speed), block properties, or everything (default).</li>
  *     <li>{@code /crazy mobs <on|off>} — whether attribute shifts also apply to mobs (default on).</li>
  *     <li>{@code /crazy status} — run state and every shifted parameter.</li>
  *     <li>{@code /crazy reset} — emergency: all parameters back to the defaults.</li>
@@ -48,7 +48,8 @@ public final class CrazyCommand {
 						.then(Commands.literal("all").executes(ctx -> pool(ctx, mod, "all")))
 						.then(Commands.literal("attributes").executes(ctx -> pool(ctx, mod, "attributes")))
 						.then(Commands.literal("rules").executes(ctx -> pool(ctx, mod, "rules")))
-						.then(Commands.literal("time").executes(ctx -> pool(ctx, mod, "time"))))
+						.then(Commands.literal("time").executes(ctx -> pool(ctx, mod, "time")))
+						.then(Commands.literal("blocks").executes(ctx -> pool(ctx, mod, "blocks"))))
 				.then(Commands.literal("mobs")
 						.then(Commands.literal("on").executes(ctx -> mobs(ctx, mod, true)))
 						.then(Commands.literal("off").executes(ctx -> mobs(ctx, mod, false))))

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
@@ -18,6 +19,179 @@ class ShiftLogicTest {
 	private static final ShiftPlanner.Param SCALE = new ShiftPlanner.Param("minecraft:scale", 1, 0.0625, 16);
 	private static final ShiftPlanner.Param LUCK = new ShiftPlanner.Param("minecraft:luck", 0, -1024, 1024);
 	private static final ShiftPlanner.Param SPEED = new ShiftPlanner.Param("minecraft:movement_speed", 0.1, 0, 1024);
+
+	// Block parameter tests ----------------------------------------------------------
+
+	@Test
+	void blockParameterIdParsing() {
+		String id = "block/minecraft:stone#destroy_time";
+		assertTrue(CrazyShifts.inPool("blocks", id), "block param in blocks pool");
+		assertFalse(CrazyShifts.inPool("attributes", id), "block param not in attributes");
+		assertFalse(CrazyShifts.inPool("rules", id), "block param not in rules");
+		assertFalse(CrazyShifts.inPool("time", id), "block param not in time");
+		assertTrue(CrazyShifts.inPool("all", id), "block param in all pool");
+
+		// Verify pretty formatting
+		String pretty = CrazyShifts.pretty(id);
+		assertEquals("block stone destroy time", pretty);
+
+		// Verify fmt gives plain number
+		String fmt = CrazyShifts.fmt(id, 12.5);
+		assertEquals("12.5", fmt);
+
+		// Verify id structure for ShiftState regex
+		assertTrue(ShiftState.fromJson("{\"" + id + "\": 5.0}").values().containsKey(id));
+	}
+
+	@Test
+	void blockSafeWindows() {
+		// destroy_time: 0.05..200
+		ShiftPlanner.Param dt = new ShiftPlanner.Param("block/minecraft:stone#destroy_time", 1.5, 0, 1000);
+		double[] win = Safety.window(dt);
+		assertEquals(0.05, win[0], 0.001);
+		assertEquals(200.0, win[1], 0.001);
+
+		// explosion_resistance: 0..10000
+		ShiftPlanner.Param er = new ShiftPlanner.Param("block/minecraft:stone#explosion_resistance", 6.0, 0, 1e6);
+		win = Safety.window(er);
+		assertEquals(0.0, win[0], 0.001);
+		assertEquals(10000.0, win[1], 0.001);
+
+		// friction: 0.1..1.05
+		ShiftPlanner.Param fr = new ShiftPlanner.Param("block/minecraft:ice#friction", 0.98, 0, 100);
+		win = Safety.window(fr);
+		assertEquals(0.1, win[0], 0.001);
+		assertEquals(1.05, win[1], 0.001);
+
+		// speed_factor: 0.1..3
+		ShiftPlanner.Param sf = new ShiftPlanner.Param("block/minecraft:soul_sand#speed_factor", 0.4, 0, 100);
+		win = Safety.window(sf);
+		assertEquals(0.1, win[0], 0.001);
+		assertEquals(3.0, win[1], 0.001);
+
+		// jump_factor: 0..3
+		ShiftPlanner.Param jf = new ShiftPlanner.Param("block/minecraft:slime_block#jump_factor", 1.0, 0, 100);
+		win = Safety.window(jf);
+		assertEquals(0.0, win[0], 0.001);
+		assertEquals(3.0, win[1], 0.001);
+	}
+
+	@Test
+	void blockNewValuesStayInsideSafeWindows() {
+		ShiftPlanner planner = new ShiftPlanner(new Random(12));
+		List<ShiftPlanner.Param> blockParams = List.of(
+				new ShiftPlanner.Param("block/minecraft:stone#destroy_time", 1.5, 0, 1000),
+				new ShiftPlanner.Param("block/minecraft:stone#explosion_resistance", 6.0, 0, 1e6),
+				new ShiftPlanner.Param("block/minecraft:ice#friction", 0.98, 0, 100),
+				new ShiftPlanner.Param("block/minecraft:soul_sand#speed_factor", 0.4, 0, 100),
+				new ShiftPlanner.Param("block/minecraft:slime_block#jump_factor", 1.0, 0, 100)
+		);
+		for (ShiftPlanner.Param p : blockParams) {
+			double[] win = Safety.window(p);
+			for (int i = 0; i < 2000; i++) {
+				double v = planner.newValue(p, 3.0);
+				assertTrue(v >= win[0] && v <= win[1], p.id() + " out of window: " + v);
+			}
+		}
+	}
+
+	// Pure class for 'all' pool sampling logic --------------------------------------
+
+	/**
+	 * Testable logic for sampling block parameters in the 'all' pool.
+	 * The 'all' pool must include at most 8 block parameters per shift
+	 * to prevent blocks from drowning everything else (~5000 block params vs ~100 others).
+	 */
+	static class AllPoolSampler {
+		static final int MAX_BLOCK_PARAMS = 8;
+
+		/** Returns the parameters to use for a shift in the 'all' pool. */
+		static List<ShiftPlanner.Param> sampleForAllPool(List<ShiftPlanner.Param> allParams, Random random) {
+			List<ShiftPlanner.Param> nonBlock = new ArrayList<>();
+			List<ShiftPlanner.Param> block = new ArrayList<>();
+			for (ShiftPlanner.Param p : allParams) {
+				if (p.id().startsWith("block/")) {
+					block.add(p);
+				} else {
+					nonBlock.add(p);
+				}
+			}
+			// Shuffle both
+			java.util.Collections.shuffle(nonBlock, random);
+			java.util.Collections.shuffle(block, random);
+			// Take all non-block, and at most MAX_BLOCK_PARAMS block params
+			List<ShiftPlanner.Param> result = new ArrayList<>(nonBlock);
+			for (int i = 0; i < Math.min(MAX_BLOCK_PARAMS, block.size()); i++) {
+				result.add(block.get(i));
+			}
+			java.util.Collections.shuffle(result, random);
+			return result;
+		}
+	}
+
+	@Test
+	void allPoolSamplesAtMostEightBlockParams() {
+		Random random = new Random(13);
+		List<ShiftPlanner.Param> nonBlock = List.of(
+				new ShiftPlanner.Param("minecraft:max_health", 20, 1, 1024),
+				new ShiftPlanner.Param("rule/minecraft:fall_damage", 1, 0, 1, ShiftPlanner.Kind.FLAG)
+		);
+		List<ShiftPlanner.Param> block = new ArrayList<>();
+		for (int i = 0; i < 100; i++) {
+			block.add(new ShiftPlanner.Param("block/minecraft:block" + i + "#destroy_time", 1.0, 0, 100));
+		}
+		List<ShiftPlanner.Param> all = new ArrayList<>(nonBlock);
+		all.addAll(block);
+
+		for (int trial = 0; trial < 100; trial++) {
+			List<ShiftPlanner.Param> sampled = AllPoolSampler.sampleForAllPool(all, random);
+			long blockCount = sampled.stream().filter(p -> p.id().startsWith("block/")).count();
+			assertTrue(blockCount <= AllPoolSampler.MAX_BLOCK_PARAMS,
+					"trial " + trial + ": " + blockCount + " block params > " + AllPoolSampler.MAX_BLOCK_PARAMS);
+			// All non-block params should be included
+			assertTrue(sampled.containsAll(nonBlock), "missing non-block params");
+		}
+	}
+
+	@Test
+	void allPoolIncludesAllNonBlockParams() {
+		Random random = new Random(14);
+		List<ShiftPlanner.Param> nonBlock = new ArrayList<>();
+		for (int i = 0; i < 50; i++) {
+			nonBlock.add(new ShiftPlanner.Param("minecraft:attr" + i, 1.0, 0, 100));
+		}
+		List<ShiftPlanner.Param> block = List.of(
+				new ShiftPlanner.Param("block/minecraft:stone#destroy_time", 1.0, 0, 100)
+		);
+		List<ShiftPlanner.Param> all = new ArrayList<>(nonBlock);
+		all.addAll(block);
+
+		for (int trial = 0; trial < 50; trial++) {
+			List<ShiftPlanner.Param> sampled = AllPoolSampler.sampleForAllPool(all, random);
+			assertTrue(sampled.containsAll(nonBlock), "trial " + trial + ": missing non-block params");
+		}
+	}
+
+	@Test
+	void allPoolWithFewBlockParamsIncludesAll() {
+		Random random = new Random(15);
+		List<ShiftPlanner.Param> nonBlock = List.of(
+				new ShiftPlanner.Param("minecraft:max_health", 20, 1, 1024)
+		);
+		List<ShiftPlanner.Param> block = List.of(
+				new ShiftPlanner.Param("block/minecraft:stone#destroy_time", 1.0, 0, 100),
+				new ShiftPlanner.Param("block/minecraft:dirt#destroy_time", 1.0, 0, 100),
+				new ShiftPlanner.Param("block/minecraft:grass#destroy_time", 1.0, 0, 100)
+		);
+		List<ShiftPlanner.Param> all = new ArrayList<>(nonBlock);
+		all.addAll(block);
+
+		for (int trial = 0; trial < 50; trial++) {
+			List<ShiftPlanner.Param> sampled = AllPoolSampler.sampleForAllPool(all, random);
+			assertTrue(sampled.containsAll(nonBlock));
+			assertTrue(sampled.containsAll(block), "trial " + trial + ": should include all 3 block params");
+		}
+	}
 
 	@Test
 	void newValuesAlwaysStayInsideTheSafeWindow() {

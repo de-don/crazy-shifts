@@ -21,26 +21,40 @@ again. Idea and requirements: `~/Projects/minecraft-mod-ideas/crazy-shifts.md`.
   running game does not have is simply skipped.
 
 ## Scope of 0.1 (user: "do it simply first, then extend")
-- Player attributes, game rules (bool + int) and the tick rate (2026-12-08). Not yet: block/item properties, loot. World border: deliberately NOT planned (user decision 2026-12-08).
-- Single player AND multiplayer: everything runs on the logical server (integrated server in single player), no client code, no packets; `/tick rate` itself syncs the clients. Do not add client-only code without a sync plan.
+- Player attributes, game rules (bool + int), the tick rate, weather, and **block properties** (2026-12-08). Not yet: item/loot properties. World border: deliberately NOT planned (user decision 2026-12-08).
+- Single player AND multiplayer: everything runs on the logical server (integrated server in single player), no client code, no packets; `/tick rate` itself syncs the clients. Do not add client-only code without a sync plan. **Block property changes apply to static Block objects shared by integrated server and client in single player; step B (client sync packet) will call the same BlockShifts.apply().**
 - Game rules: `GameRules`, `GameRule`, `GameRuleMap`, `TickRateManager`, `WorldBorder` are identical on 26.1-26.3 (javap). Some rules are feature-gated (`max_minecart_speed` throws "invalid game rule" without the minecart experiment): filter with `server.getGameRules().availableRules()`, never assume the registry list is usable. Gamerules are the server's own, tick rate is NOT persisted by the game, so the mod re-applies it on start.
-- Parameter ids: `minecraft:max_health` (attribute), `rule/minecraft:fall_damage` (game rule), `world/tick_rate` (time). Old saved files stay valid.
+- Parameter ids: `minecraft:max_health` (attribute), `rule/minecraft:fall_damage` (game rule), `world/tick_rate` (time), `block/minecraft:stone#destroy_time` (block property). Old saved files stay valid; unknown block ids in another version are skipped silently.
 - The state lives in `<world>/crazyshifts.json` (plain `parameter -> value`), written atomically. A plain file, not
   the Minecraft save-data API, because that API moved between 26.x versions; a file keeps one jar working.
 - On join a player gets every stored value (they may have been offline); `setBaseValue` also persists in the
   player's own save, so the file mostly matters for players who join later.
 - Safety (`Safety.java`): the mod may be crazy but not crash the game or soft-lock the world. Health >= 1, size
   0.1..8, gravity, jump, speed, reach have tighter limits than the game's own ranges; everything else is clamped to
-  the game range and +-1e4. `/crazy reset` is the admin's emergency exit.
+  the game range and +-1e4. Block properties: destroy_time 0.05..200, explosion_resistance 0..10000, friction 0.1..1.05, speed_factor 0.1..3, jump_factor 0..3. `/crazy reset` is the admin's emergency exit.
 
 ## Mobs (2026-12-08)
 - Players: `setBaseValue(absolute)`. Mobs: permanent `AttributeModifier` with id `crazyshifts:shift` (ADD_MULTIPLIED_TOTAL = value/default-1, or ADD_VALUE when the default is 0), because every mob type has its own base. Reconciled on `ServerEntityEvents.ENTITY_LOAD` (new spawns, chunk loads; also removes stale modifiers when the state is empty) and for all loaded mobs after a shift/reset/`/crazy mobs`. `AttributeModifier`, `AttributeInstance`, `Operation` identical on 26.1-26.3.
 - Not done: per-mob-type shifts, mob-only attributes (follow_range is shifted like the rest), a mob-specific safe window (the game's own attribute range clamps).
 
+## Block properties (2026-12-08, Step A)
+- **Why Mixin accessors**: `BlockBehaviour` fields (`explosionResistance`, `friction`, `speedFactor`, `jumpFactor`) and `BlockStateBase.destroySpeed` are `final`. Mixin `@Mutable @Accessor` setters are the cleanest way to modify them without `@Inject`/`@Overwrite`. Verified identical on 26.1/26.2/26.3 via `javap -p`.
+- **Why defaults captured once**: `Block` objects are static singletons. Their original values must be saved before the first shift, so we can restore them on `/crazy reset` and on world stop. Captured on first `SERVER_STARTED` if not yet captured; the static `DEFAULTS` map survives world changes in the same JVM.
+- **Why static state restored on stop**: In single player, the same JVM loads multiple worlds sequentially. If we don't restore defaults on `SERVER_STOPPING`/`SERVER_STOPPED`, a shift from world A would leak into world B. `BlockShifts.resetAll()` is called on stop to prevent this.
+- **Pool "blocks" and "all" sampling**: ~5000 block parameters vs ~100 others. The "all" pool includes all non-block params + a random sample of at most 8 block params per shift, so blocks don't drown everything.
+- **Applying**: `BlockShifts.apply(id, value)` sets the property on the Block (all states for destroy_time). Works on server thread. `/crazy reset` restores captured defaults. Re-applied on `SERVER_STARTED` (`applyWorld`). All applying code in `BlockShifts` so step B can call it from client too.
+
+## Block properties (2026-12-08, Step B: Client Sync)
+- **Why a full snapshot instead of deltas**: The snapshot is tiny (at most ~5000 entries × ~50 bytes = ~250 KB, usually far fewer), idempotent (applying the same snapshot twice is a no-op), and survives reconnects cleanly — a joining player gets the exact current state without needing to track history. Deltas would require sequence numbers, acknowledgments, and recovery logic for lost packets.
+- **Why defaults are captured on the client too**: `BlockShifts.applySnapshot()` calls `captureDefaults()` first (idempotent). This handles the case where a client joins a server with active shifts but never ran a server itself (no `SERVER_STARTED` event on the client). Without captured defaults, dropped shifts couldn't be restored to their original values.
+- **Why the 20000 entry cap on decode**: A hostile or buggy server could send an arbitrarily large map to exhaust client memory. The cap (20000 entries, well above the ~5000 possible block parameters) bounds allocation while allowing future growth. Excess entries cause a decode exception and the payload is discarded.
+- **Why clients without the mod can join**: The payload is registered via `PayloadTypeRegistry.clientboundPlay()` but `ServerPlayNetworking.canSend(player, TYPE)` checks if the client announced support during login. Players without the mod simply don't receive the snapshot; their local blocks stay at defaults, causing prediction mismatches (rubber-banding on mining/movement) but the server's authority on explosion resistance and other server-only properties remains correct.
+- **Why `ClientPlayConnectionEvents.DISCONNECT` resets blocks**: When a player leaves a server with active shifts, the static `Block` objects must not keep those shifts for the next single-player world or another server. `BlockShifts.resetAll()` on disconnect (run on the client thread) cleans this up. In single player, the integrated server stop also calls `resetAll()`; calling it twice is harmless.
+
 ## Next (not built)
 1. Day time / weather (optional), `/crazy pool` presets in the settings screen.
 2. Per-player mode (the user chose global for now).
-3. Block properties (needs a client mod and a sync packet), then items, loot.
+3. Items, loot.
 4. Settings screen (Cloth Config as in the older mods) and the shift log.
 5. Release: Modrinth page, per-version file decisions as in `~/.hermes/skills/software-development/fabric-mod-release`.
 

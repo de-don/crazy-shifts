@@ -5,7 +5,9 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -37,10 +39,11 @@ import java.util.Random;
 /**
  * Crazy Shifts: global random shifts of the game's numeric parameters.
  *
- * <p>It shifts three groups of parameters: the <b>attributes</b> of every player (max health, speed, size, jump,
- * gravity, reach...), the <b>game rules</b> (on/off and whole-number rules) and the <b>time</b> (tick rate). The
- * lists are read from the game's registries at run time, never from hard-coded constants, so the same jar picks up
- * what a newer Minecraft adds (26.2 and 26.3 add five attributes).
+ * <p>It shifts four groups of parameters: the <b>attributes</b> of every player (max health, speed, size, jump,
+ * gravity, reach...), the <b>game rules</b> (on/off and whole-number rules), the <b>time</b> (tick rate and
+ * weather), and <b>block properties</b> (destroy time, explosion resistance, friction, speed factor, jump factor).
+ * The lists are read from the game's registries at run time, never from hard-coded constants, so the same jar picks
+ * up what a newer Minecraft adds (26.2 and 26.3 add five attributes).
  *
  * <p><b>Mobs</b> get the same attribute shifts, including mobs spawned later, so a "x0.2 size, x5 speed" world means
  * the zombies too. Players get the absolute value (their base is set); a mob has its own base (a cow has 10 health,
@@ -49,7 +52,8 @@ import java.util.Random;
  *
  * <p>Everything runs on the logical server, so it works the same in single player (the built-in server) and on a
  * dedicated server; clients do not need the mod. Parameter ids: plain {@code minecraft:max_health} for an
- * attribute, {@code rule/minecraft:fall_damage} for a game rule, {@code world/tick_rate} for the time.
+ * attribute, {@code rule/minecraft:fall_damage} for a game rule, {@code world/tick_rate} for the time,
+ * {@code block/minecraft:stone#destroy_time} for a block property.
  *
  * <p>Shifts accumulate and are never rolled back automatically; the same parameter can be shifted again. The state
  * is kept in {@code crazyshifts.json} in the world folder and re-applied to every player who joins, so a
@@ -63,6 +67,9 @@ public class CrazyShifts implements ModInitializer {
 	private final ShiftPlanner planner = new ShiftPlanner(new Random());
 	private ShiftState state = new ShiftState();
 	private Path stateFile;
+
+	/** Static random for 'all' pool sampling (independent of the planner's random). */
+	private static final Random SAMPLING_RANDOM = new Random();
 
 	// Run settings (not persisted: a series is started by an admin each time).
 	private boolean running;
@@ -81,15 +88,23 @@ public class CrazyShifts implements ModInitializer {
 		CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, environment) ->
 				CrazyCommand.register(dispatcher, this));
 
+		// Register the block shifts payload for client sync (runs on both sides, but server sends, client receives)
+		PayloadTypeRegistry.clientboundPlay().register(BlockShiftsPayload.TYPE, BlockShiftsPayload.STREAM_CODEC);
+
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			availableRules = server.getGameRules().availableRules().collect(java.util.stream.Collectors.toSet());
 			stateFile = server.getWorldPath(LevelResource.ROOT).resolve(FILE_NAME);
 			state = ShiftState.load(stateFile);
 			running = false;
+			BlockShifts.captureDefaults();
 			applyWorld(server);
 			LOGGER.info("Crazy Shifts: {} saved shift(s) loaded", state.values().size());
 		});
-		ServerLifecycleEvents.SERVER_STOPPING.register(server -> save());
+		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+			save();
+			BlockShifts.resetAll();
+		});
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> BlockShifts.resetAll());
 
 		// Every mob that enters a world (new spawn or loaded chunk) gets the current shifts, or has stale ones removed.
 		ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
@@ -99,7 +114,10 @@ public class CrazyShifts implements ModInitializer {
 		});
 
 		// A joining player gets the accumulated values (they may have been offline for several shifts).
-		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> applyTo(handler.player));
+		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+			applyTo(handler.player);
+			sendBlockShiftsSnapshot(handler.player);
+		});
 
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			if (!running || server.getPlayerList().getPlayers().isEmpty()) {
@@ -118,6 +136,7 @@ public class CrazyShifts implements ModInitializer {
 	static List<ShiftPlanner.Param> params() {
 		List<ShiftPlanner.Param> out = attributeParams();
 		out.addAll(ruleParams());
+		out.addAll(BlockShifts.params());
 		out.add(new ShiftPlanner.Param(TICK_RATE, 20.0, 1.0, 10000.0));
 		out.add(new ShiftPlanner.Param(WEATHER, 0.0, 0.0, 2.0, ShiftPlanner.Kind.INTEGER));
 		return out;
@@ -210,19 +229,54 @@ public class CrazyShifts implements ModInitializer {
 	int shiftNow(MinecraftServer server) {
 		List<ShiftPlanner.Shift> shifts = planner.plan(poolParams(), id -> state.get(id, defaultOf(id)), perShift,
 				madness);
+		boolean blockShifted = false;
 		for (ShiftPlanner.Shift s : shifts) {
 			state.set(s.id(), s.newValue());
 			applyEverywhere(server, s.id(), s.newValue());
+			if (s.id().startsWith("block/")) {
+				blockShifted = true;
+			}
 			server.getPlayerList().broadcastSystemMessage(Component.literal("Crazy Shifts: " + pretty(s.id()) + "  "
 					+ fmt(s.id(), s.oldValue()) + " -> " + fmt(s.id(), s.newValue())), false);
 		}
 		save();
+		if (blockShifted) {
+			sendBlockShiftsSnapshotToAll(server);
+		}
 		return shifts.size();
 	}
 
 	/** The parameters the current pool allows. */
 	private List<ShiftPlanner.Param> poolParams() {
+		if ("all".equals(pool)) {
+			return sampleAllPool(params());
+		}
 		return params().stream().filter(p -> inPool(pool, p.id())).toList();
+	}
+
+	/**
+	 * Samples parameters for the 'all' pool: all non-block params + at most 8 random block params.
+	 * This prevents ~5000 block parameters from drowning the ~100 other parameters.
+	 */
+	private static List<ShiftPlanner.Param> sampleAllPool(List<ShiftPlanner.Param> all) {
+		List<ShiftPlanner.Param> nonBlock = new ArrayList<>();
+		List<ShiftPlanner.Param> block = new ArrayList<>();
+		for (ShiftPlanner.Param p : all) {
+			if (p.id().startsWith("block/")) {
+				block.add(p);
+			} else {
+				nonBlock.add(p);
+			}
+		}
+		java.util.Collections.shuffle(nonBlock, SAMPLING_RANDOM);
+		java.util.Collections.shuffle(block, SAMPLING_RANDOM);
+		List<ShiftPlanner.Param> result = new ArrayList<>(nonBlock);
+		int maxBlock = Math.min(8, block.size());
+		for (int i = 0; i < maxBlock; i++) {
+			result.add(block.get(i));
+		}
+		java.util.Collections.shuffle(result, SAMPLING_RANDOM);
+		return result;
 	}
 
 	static boolean inPool(String pool, String id) {
@@ -230,6 +284,7 @@ public class CrazyShifts implements ModInitializer {
 			case "attributes" -> !id.contains("/");
 			case "rules" -> id.startsWith(RULE_PREFIX);
 			case "time" -> id.equals(TICK_RATE) || id.equals(WEATHER);
+			case "blocks" -> id.startsWith("block/");
 			default -> true;
 		};
 	}
@@ -241,6 +296,16 @@ public class CrazyShifts implements ModInitializer {
 		if (id.equals(WEATHER)) {
 			return 0.0;
 		}
+		if (id.startsWith("block/")) {
+			int hash = id.indexOf('#');
+			if (hash > 0) {
+				String blockId = id.substring("block/".length(), hash);
+				String prop = id.substring(hash + 1);
+				Float def = BlockShifts.getDefault(blockId, prop);
+				return def == null ? 0.0 : def;
+			}
+			return 0.0;
+		}
 		GameRule<?> r = rule(id);
 		if (r != null) {
 			return r.defaultValue() instanceof Boolean b ? (b ? 1.0 : 0.0) : ((Number) r.defaultValue()).doubleValue();
@@ -249,10 +314,12 @@ public class CrazyShifts implements ModInitializer {
 		return h == null ? 0.0 : h.value().getDefaultValue();
 	}
 
-	/** Applies one value: to every online player for an attribute, to the server for a game rule, the time or the weather. */
+	/** Applies one value: to every online player for an attribute, to the server for a game rule, the time, the weather, or blocks. */
 	private static void applyEverywhere(MinecraftServer server, String id, double value) {
 		if (id.equals(TICK_RATE) || id.startsWith(RULE_PREFIX) || id.equals(WEATHER)) {
 			applyWorldOne(server, id, value);
+		} else if (id.startsWith("block/")) {
+			BlockShifts.apply(id, value);
 		} else {
 			for (ServerPlayer p : server.getPlayerList().getPlayers()) {
 				applyOne(p, id, value);
@@ -309,8 +376,24 @@ public class CrazyShifts implements ModInitializer {
 		state.values().forEach((id, value) -> {
 			if (id.equals(TICK_RATE) || id.startsWith(RULE_PREFIX) || id.equals(WEATHER)) {
 				applyWorldOne(server, id, value);
+			} else if (id.startsWith("block/")) {
+				BlockShifts.apply(id, value); // saved block shifts come back after a restart (the file is the truth)
 			}
 		});
+	}
+
+	/** Sends the current block shifts snapshot to a specific player if they have the mod. */
+	private static void sendBlockShiftsSnapshot(ServerPlayer player) {
+		if (ServerPlayNetworking.canSend(player, BlockShiftsPayload.TYPE)) {
+			ServerPlayNetworking.send(player, new BlockShiftsPayload(BlockShifts.getAllShifted()));
+		}
+	}
+
+	/** Sends the current block shifts snapshot to all online players who have the mod. */
+	private static void sendBlockShiftsSnapshotToAll(MinecraftServer server) {
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+			sendBlockShiftsSnapshot(player);
+		}
 	}
 
 	@SuppressWarnings({ "unchecked", "rawtypes" })
@@ -345,8 +428,10 @@ public class CrazyShifts implements ModInitializer {
 			applyEverywhere(server, id, defaultOf(id));
 		}
 		state.clear();
+		BlockShifts.resetAll();
 		save();
 		applyToAllMobs(server);
+		sendBlockShiftsSnapshotToAll(server);
 		return n;
 	}
 
@@ -421,6 +506,9 @@ public class CrazyShifts implements ModInitializer {
 		if (id.equals(WEATHER)) {
 			return "weather";
 		}
+		if (id.startsWith("block/")) {
+			return BlockShifts.pretty(id);
+		}
 		String s = id.contains(":") ? id.substring(id.indexOf(':') + 1) : id;
 		return (id.startsWith(RULE_PREFIX) ? "gamerule " : "") + s.replace('_', ' ');
 	}
@@ -439,6 +527,6 @@ public class CrazyShifts implements ModInitializer {
 		if (r != null && r.defaultValue() instanceof Boolean) {
 			return v >= 0.5 ? "on" : "off";
 		}
-		return v == Math.rint(v) ? Long.toString((long) v) : Double.toString(v);
+		return v == Math.rint(v) ? Long.toString((long) v) : Double.toString(Math.rint(v * 1000.0) / 1000.0);
 	}
 }

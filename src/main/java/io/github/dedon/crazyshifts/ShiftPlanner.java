@@ -28,7 +28,7 @@ public final class ShiftPlanner {
 	public record Shift(String id, double oldValue, double newValue) {
 	}
 
-	private final Random random;
+	final Random random;
 
 	public ShiftPlanner(Random random) {
 		this.random = random;

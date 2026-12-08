@@ -18,8 +18,14 @@
 	"entrypoints": {
 		"main": [
 			"io.github.dedon.crazyshifts.CrazyShifts"
+		],
+		"client": [
+			"io.github.dedon.crazyshifts.client.CrazyShiftsClient"
 		]
 	},
+	"mixins": [
+		"crazyshifts.mixins.json"
+	],
 	"depends": {
 		"fabricloader": ">=0.19.3",
 		"minecraft": ["~26.1", "~26.2", "~26.3"],

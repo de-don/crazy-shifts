@@ -59,11 +59,25 @@ public final class Safety {
 			java.util.Map.entry("flying_speed", new double[] { 0.0, 2.0 }),
 			java.util.Map.entry("sneaking_speed", new double[] { 0.0, 1.0 }),
 			java.util.Map.entry("name_tag_distance", new double[] { 0.0, 256.0 }),
-			java.util.Map.entry("below_name_distance", new double[] { 0.0, 256.0 }));
+			java.util.Map.entry("below_name_distance", new double[] { 0.0, 256.0 }),
+		// Block properties (key is the property name after '#')
+			java.util.Map.entry("destroy_time", new double[] { 0.05, 200.0 }),
+			java.util.Map.entry("explosion_resistance", new double[] { 0.0, 10000.0 }),
+			java.util.Map.entry("friction", new double[] { 0.1, 1.05 }),
+			java.util.Map.entry("speed_factor", new double[] { 0.1, 3.0 }),
+			java.util.Map.entry("jump_factor", new double[] { 0.0, 3.0 }));
 
 	/** {min, max} window for a parameter. */
 	public static double[] window(ShiftPlanner.Param p) {
-		String key = p.id().contains(":") ? p.id().substring(p.id().indexOf(':') + 1) : p.id();
+		String key;
+		if (p.id().startsWith("block/")) {
+			int hash = p.id().indexOf('#');
+			key = hash > 0 ? p.id().substring(hash + 1) : p.id();
+		} else if (p.id().contains(":")) {
+			key = p.id().substring(p.id().indexOf(':') + 1);
+		} else {
+			key = p.id();
+		}
 		double[] own = LIMITS.get(key);
 		double lo = Math.max(p.min(), -1e4), hi = Math.min(p.max(), 1e4);
 		if (own != null) {

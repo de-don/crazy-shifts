@@ -16,10 +16,10 @@ for v in "$@"; do
   printf 'server-port=%s\nonline-mode=false\nlevel-seed=1\nview-distance=4\nsimulation-distance=4\nspawn-protection=0\nmotd=crazytest\n' "$PORT" > server.properties
   mkfifo in.pipe 2>/dev/null
   ( sleep 1; exec 3>in.pipe; sleep 75
-    for c in "crazy status" "crazy once 6" "crazy once 40" "crazy status" "crazy start 2 3 1.5" ; do echo "$c" >&3; sleep 2; done
+    for c in "crazy status" "crazy once 6" "crazy once 40" "crazy pool blocks" "crazy once 50" "crazy once 50" "crazy pool all" "crazy status" "crazy start 2 3 1.5" ; do echo "$c" >&3; sleep 2; done
     sleep 7; echo "crazy stop" >&3; sleep 1; echo "crazy reset" >&3; sleep 1; echo "crazy status" >&3; sleep 1; echo "stop" >&3; sleep 1; exec 3>&- ) &
   java -Xmx1500M -jar "$BASE/fabric-server-$v.jar" nogui < in.pipe > server.log 2>&1
-  echo "=== MC $v: exit=$? | $(grep -c 'Crazy Shifts' server.log) Crazy Shifts lines | errors: $(grep -c -E 'NoSuchMethodError|NoSuchFieldError|ClassNotFound|IncompatibleClassChange|Exception' server.log)"
+  echo "=== MC $v: exit=$? | $(grep -c 'Crazy Shifts' server.log) Crazy Shifts lines | errors: $(grep -c -E 'NoSuchMethodError|NoSuchFieldError|ClassNotFound|IncompatibleClassChange|Exception|MixinApplyError|InvalidMixin|InvalidAccessor' server.log)"
   grep -E "Crazy Shifts: [0-9]+ saved|Done \(|Loading Minecraft|crazyshifts" server.log | head -4
   grep -E "NoSuchMethodError|NoSuchFieldError|ClassNotFound|IncompatibleClassChange|Exception" server.log | head -5
   wait 2>/dev/null

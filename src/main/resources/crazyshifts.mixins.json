@@ -1,0 +1,12 @@
+{
+	"required": true,
+	"package": "io.github.dedon.crazyshifts.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"mixins": [
+		"BlockBehaviourAccessor",
+		"BlockStateBaseAccessor"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}
