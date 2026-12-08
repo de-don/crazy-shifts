@@ -18,6 +18,8 @@ import java.util.Map;
  *     per shift; madness 1.0 = x0.1..x10, 0.5 = milder, 2.0 = wilder (always inside the safe limits).</li>
  *     <li>{@code /crazy stop} — stop the timer (changes already made stay).</li>
  *     <li>{@code /crazy once [count]} — one shift right now.</li>
+ *     <li>{@code /crazy pool <all|attributes|rules|time>} — what may be shifted: player attributes, game rules,
+ *     the tick rate (time speed) or everything (default).</li>
  *     <li>{@code /crazy status} — run state and every shifted parameter.</li>
  *     <li>{@code /crazy reset} — emergency: all parameters back to the defaults.</li>
  * </ul>
@@ -41,6 +43,11 @@ public final class CrazyCommand {
 						.executes(ctx -> once(ctx, mod, 1))
 						.then(Commands.argument("count", IntegerArgumentType.integer(1, 50))
 								.executes(ctx -> once(ctx, mod, IntegerArgumentType.getInteger(ctx, "count")))))
+				.then(Commands.literal("pool")
+						.then(Commands.literal("all").executes(ctx -> pool(ctx, mod, "all")))
+						.then(Commands.literal("attributes").executes(ctx -> pool(ctx, mod, "attributes")))
+						.then(Commands.literal("rules").executes(ctx -> pool(ctx, mod, "rules")))
+						.then(Commands.literal("time").executes(ctx -> pool(ctx, mod, "time"))))
 				.then(Commands.literal("status").executes(ctx -> status(ctx, mod)))
 				.then(Commands.literal("reset").executes(ctx -> reset(ctx, mod))));
 	}
@@ -70,15 +77,23 @@ public final class CrazyCommand {
 		return n;
 	}
 
+	private static int pool(CommandContext<CommandSourceStack> ctx, CrazyShifts mod, String pool) {
+		mod.setPool(pool);
+		ctx.getSource().sendSuccess(() -> Component.literal("Crazy Shifts pool: " + pool), true);
+		return 1;
+	}
+
 	private static int status(CommandContext<CommandSourceStack> ctx, CrazyShifts mod) {
 		CommandSourceStack s = ctx.getSource();
 		s.sendSuccess(() -> Component.literal("Crazy Shifts: " + (mod.isRunning()
 				? "running, every " + mod.intervalSeconds() + " s, " + mod.perShift() + " at a time, madness "
 						+ mod.madness()
-				: "stopped") + "; " + mod.state().values().size() + " parameter(s) shifted"), false);
+				: "stopped") + "; pool: " + mod.pool() + "; "
+				+ mod.state().values().size() + " parameter(s) shifted"), false);
 		for (Map.Entry<String, Double> e : mod.state().values().entrySet()) {
 			s.sendSuccess(() -> Component.literal("  " + CrazyShifts.pretty(e.getKey()) + ": "
-					+ CrazyShifts.fmt(CrazyShifts.defaultOf(e.getKey())) + " -> " + CrazyShifts.fmt(e.getValue())),
+					+ CrazyShifts.fmt(e.getKey(), CrazyShifts.defaultOf(e.getKey())) + " -> "
+					+ CrazyShifts.fmt(e.getKey(), e.getValue())),
 					false);
 		}
 		return mod.state().values().size();

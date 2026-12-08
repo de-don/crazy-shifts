@@ -12,8 +12,16 @@ import java.util.Random;
  * the "madness" setting, and finally clamped into a safe window inside the game's range (see {@link Safety}).
  */
 public final class ShiftPlanner {
-	/** A numeric game parameter that can be shifted. */
-	public record Param(String id, double defaultValue, double min, double max) {
+	/** How a parameter's value is shaped: free number, whole number (int game rule), on/off (boolean game rule). */
+	public enum Kind {
+		DECIMAL, INTEGER, FLAG
+	}
+
+	/** A game parameter that can be shifted. Flags are stored as 0.0 / 1.0. */
+	public record Param(String id, double defaultValue, double min, double max, Kind kind) {
+		public Param(String id, double defaultValue, double min, double max) {
+			this(id, defaultValue, min, max, Kind.DECIMAL);
+		}
 	}
 
 	/** One decided change. */
@@ -43,6 +51,10 @@ public final class ShiftPlanner {
 				break;
 			}
 			double now = current.applyAsDouble(p.id());
+			if (p.kind() == Kind.FLAG && madness > 0.0) {
+				out.add(new Shift(p.id(), now, now >= 0.5 ? 0.0 : 1.0)); // an on/off rule simply flips
+				continue;
+			}
 			double next = newValue(p, madness);
 			for (int tries = 0; tries < 8 && next == now; tries++) {
 				next = newValue(p, madness); // a shift that changes nothing is a wasted shift
@@ -58,14 +70,23 @@ public final class ShiftPlanner {
 	public double newValue(Param p, double madness) {
 		double[] win = Safety.window(p);
 		double base = p.defaultValue();
+		if (p.kind() == Kind.FLAG) {
+			// On/off: madness 0 keeps the default, otherwise a coin flip (the planner retries until it differs).
+			return madness <= 0.0 ? base : (random.nextBoolean() ? 1.0 : 0.0);
+		}
 		if (base == 0.0) {
 			// Parameters whose default is 0 (luck, armor, ...): pick a value inside the window directly.
-			return round(win[0] + random.nextDouble() * (win[1] - win[0]));
+			return shape(p, win[0] + random.nextDouble() * (win[1] - win[0]));
 		}
 		double maxFactor = Safety.MAX_FACTOR;
 		double exp = (random.nextDouble() * 2 - 1) * Math.log(maxFactor) * Math.max(0.0, madness);
 		double v = base * Math.exp(exp);
-		return round(Math.max(win[0], Math.min(win[1], v)));
+		return shape(p, Math.max(win[0], Math.min(win[1], v)));
+	}
+
+	/** Whole numbers for int game rules, short decimals for the rest. */
+	private static double shape(Param p, double v) {
+		return p.kind() == Kind.INTEGER ? Math.rint(v) : round(v);
 	}
 
 	/** Keeps stored numbers short and stable (no 1.0000000000000002). */

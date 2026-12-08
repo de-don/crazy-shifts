@@ -28,6 +28,18 @@ public final class Safety {
 			java.util.Map.entry("block_interaction_range", new double[] { 0.5, 64.0 }),
 			java.util.Map.entry("entity_interaction_range", new double[] { 0.5, 64.0 }),
 			java.util.Map.entry("camera_distance", new double[] { 0.0, 32.0 }),
+			// Time: ticks per second (20 = normal). Below 2 the world crawls, above 60 a weak PC cannot keep up.
+			java.util.Map.entry("world/tick_rate", new double[] { 2.0, 60.0 }),
+			// Integer game rules (found by the id after the namespace).
+			java.util.Map.entry("max_entity_cramming", new double[] { 0.0, 100.0 }),
+			java.util.Map.entry("max_minecart_speed", new double[] { 1.0, 50.0 }),
+			java.util.Map.entry("max_snow_accumulation_height", new double[] { 1.0, 8.0 }),
+			java.util.Map.entry("fire_spread_radius_around_player", new double[] { 0.0, 256.0 }),
+			java.util.Map.entry("players_sleeping_percentage", new double[] { 0.0, 100.0 }),
+			java.util.Map.entry("players_nether_portal_default_delay", new double[] { 0.0, 400.0 }),
+			java.util.Map.entry("players_nether_portal_creative_delay", new double[] { 0.0, 400.0 }),
+			java.util.Map.entry("random_tick_speed", new double[] { 0.0, 200.0 }),
+			java.util.Map.entry("respawn_radius", new double[] { 0.0, 64.0 }),
 			// Parameters that default to 0 and have a +-1024 game range: crazy, but not absurd.
 			java.util.Map.entry("luck", new double[] { -50.0, 50.0 }),
 			java.util.Map.entry("armor", new double[] { 0.0, 60.0 }),

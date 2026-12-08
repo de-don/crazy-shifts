@@ -122,4 +122,38 @@ class ShiftLogicTest {
 	void anUntouchedParameterFallsBackToItsDefault() {
 		assertEquals(20.0, new ShiftState().get("minecraft:max_health", 20.0));
 	}
+
+	@Test
+	void flagsFlipAndIntegersStayWhole() {
+		ShiftPlanner planner = new ShiftPlanner(new Random(8));
+		ShiftPlanner.Param flag = new ShiftPlanner.Param("rule/minecraft:fall_damage", 1, 0, 1, ShiftPlanner.Kind.FLAG);
+		ShiftPlanner.Param count = new ShiftPlanner.Param("rule/minecraft:max_entity_cramming", 24, 0, 240,
+				ShiftPlanner.Kind.INTEGER);
+		boolean on = false, off = false;
+		for (int i = 0; i < 500; i++) {
+			double f = planner.newValue(flag, 1.0);
+			assertTrue(f == 0.0 || f == 1.0);
+			on |= f == 1.0;
+			off |= f == 0.0;
+			double n = planner.newValue(count, 3.0);
+			assertEquals(Math.rint(n), n);
+			assertTrue(n >= 0 && n <= 100, "cramming " + n);
+		}
+		assertTrue(on && off);
+		assertEquals(1.0, planner.newValue(flag, 0.0));
+		// a flag shift always flips: current 1 -> new 0
+		for (int i = 0; i < 200; i++) {
+			assertEquals(0.0, planner.plan(List.of(flag), id -> 1.0, 1, 1.0).get(0).newValue());
+		}
+	}
+
+	@Test
+	void tickRateIsKeptPlayable() {
+		ShiftPlanner planner = new ShiftPlanner(new Random(9));
+		ShiftPlanner.Param rate = new ShiftPlanner.Param("world/tick_rate", 20, 1, 10000);
+		for (int i = 0; i < 3000; i++) {
+			double v = planner.newValue(rate, 3.0);
+			assertTrue(v >= 2.0 && v <= 60.0, "tick rate " + v);
+		}
+	}
 }
