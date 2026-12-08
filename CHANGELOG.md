@@ -29,4 +29,4 @@ on the logical server; clients do not need the mod).
   servers of 26.1, 26.1.2, 26.2, 26.3 (`docs/smoke_servers.sh`).
 
 ### Not yet
-World border, per-mob-type shifts, block / item / loot properties, a settings screen, a per-player mode, a Modrinth release.
+Per-mob-type shifts, block / item / loot properties, a settings screen, a per-player mode, a Modrinth release.

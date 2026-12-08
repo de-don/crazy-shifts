@@ -21,7 +21,7 @@ again. Idea and requirements: `~/Projects/minecraft-mod-ideas/crazy-shifts.md`.
   running game does not have is simply skipped.
 
 ## Scope of 0.1 (user: "do it simply first, then extend")
-- Player attributes, game rules (bool + int) and the tick rate (2026-12-08). Not yet: world border, block/item properties, loot, mobs.
+- Player attributes, game rules (bool + int) and the tick rate (2026-12-08). Not yet: block/item properties, loot. World border: deliberately NOT planned (user decision 2026-12-08).
 - Single player AND multiplayer: everything runs on the logical server (integrated server in single player), no client code, no packets; `/tick rate` itself syncs the clients. Do not add client-only code without a sync plan.
 - Game rules: `GameRules`, `GameRule`, `GameRuleMap`, `TickRateManager`, `WorldBorder` are identical on 26.1-26.3 (javap). Some rules are feature-gated (`max_minecart_speed` throws "invalid game rule" without the minecart experiment): filter with `server.getGameRules().availableRules()`, never assume the registry list is usable. Gamerules are the server's own, tick rate is NOT persisted by the game, so the mod re-applies it on start.
 - Parameter ids: `minecraft:max_health` (attribute), `rule/minecraft:fall_damage` (game rule), `world/tick_rate` (time). Old saved files stay valid.
@@ -38,7 +38,7 @@ again. Idea and requirements: `~/Projects/minecraft-mod-ideas/crazy-shifts.md`.
 - Not done: per-mob-type shifts, mob-only attributes (follow_range is shifted like the rest), a mob-specific safe window (the game's own attribute range clamps).
 
 ## Next (not built)
-1. World border (API identical on 26.1-26.3), day time / weather, `/crazy pool` presets in the settings screen.
+1. Day time / weather (optional), `/crazy pool` presets in the settings screen.
 2. Per-player mode (the user chose global for now).
 3. Block properties (needs a client mod and a sync packet), then items, loot.
 4. Settings screen (Cloth Config as in the older mods) and the shift log.

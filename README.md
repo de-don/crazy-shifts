@@ -4,7 +4,7 @@ A Fabric mod for **Minecraft 26.1 - 26.3** (one jar for all). On a timer, random
 change **for everyone**: max health 2 or 100, speed, jump height, size, gravity, reach... Even if it makes the
 game unplayable. The changes pile up, nothing rolls back by itself, and the same parameter can be shifted again.
 
-> Status: prototype 0.1, not released. Shifts player attributes, game rules and the tick rate; world border, blocks and items come later. Works in single player and in multiplayer (server-side only: players do not need the mod).
+> Status: prototype 0.1, not released. Shifts player attributes, game rules and the tick rate; blocks and items come later (no world border by design). Works in single player and in multiplayer (server-side only: players do not need the mod).
 
 ## Commands (operators, permission level 2)
 
