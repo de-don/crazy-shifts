@@ -21,7 +21,7 @@ fabricApi {
 		createSourceSet = true
 		modId = "crazyshifts-gametest"
 		enableGameTests = true
-		enableClientGameTests = false
+		enableClientGameTests = true
 		// Accepts the Minecraft EULA for the throw-away test server (build/run/gameTest).
 		eula = true
 	}
@@ -37,6 +37,9 @@ dependencies {
 	testImplementation platform("org.junit:junit-bom:5.13.4")
 	testImplementation "org.junit.jupiter:junit-jupiter"
 	testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+
+	// Client gametest API for the gametest source set
+	gametestImplementation "net.fabricmc.fabric-api:fabric-client-gametest-api-v1:${project.fabric_api_version}"
 }
 
 test {

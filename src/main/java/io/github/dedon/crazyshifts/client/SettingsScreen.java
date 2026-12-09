@@ -13,31 +13,41 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 
 import java.util.Arrays;
+import java.util.List;
 
 public class SettingsScreen extends Screen {
     private static final int[] INTERVAL_STEPS = ClientSettings.INTERVAL_STEPS;
     private static final double[] MADNESS_STEPS = ClientSettings.MADNESS_STEPS;
     private static final String[] POOL_VALUES = {"all", "attributes", "rules", "time", "blocks"};
-    private static final String[] POOL_EXPLANATIONS = {
-            "crazyshifts.screen.pool.all",
-            "crazyshifts.screen.pool.attributes",
-            "crazyshifts.screen.pool.rules",
-            "crazyshifts.screen.pool.time",
-            "crazyshifts.screen.pool.blocks"
+    private static final String[] POOL_DISPLAY_NAMES = {
+            "crazyshifts.screen.pool.display.all",
+            "crazyshifts.screen.pool.display.attributes",
+            "crazyshifts.screen.pool.display.rules",
+            "crazyshifts.screen.pool.display.time",
+            "crazyshifts.screen.pool.display.blocks"
+    };
+    private static final String[] POOL_DESCRIPTIONS = {
+            "crazyshifts.screen.pool.desc.all",
+            "crazyshifts.screen.pool.desc.attributes",
+            "crazyshifts.screen.pool.desc.rules",
+            "crazyshifts.screen.pool.desc.time",
+            "crazyshifts.screen.pool.desc.blocks"
     };
 
-    private SettableSlider intervalSlider;
-    private SettableSlider perShiftSlider;
-    private SettableSlider madnessSlider;
-    private CycleButton<String> poolButton;
-    private CycleButton<Boolean> mobsButton;
-    private Button startStopButton;
-    private Button onceButton;
-    private Button resetButton;
-    private Button closeButton;
-    private StringWidget statusWidget;
-    private StringWidget poolExplanationWidget;
-    private StringWidget notAllowedWidget;
+    SettableSlider intervalSlider;
+    SettableSlider perShiftSlider;
+    SettableSlider madnessSlider;
+    CycleButton<String> poolButton;
+    CycleButton<Boolean> mobsButton;
+    Button startStopButton;
+    Button onceButton;
+    Button resetButton;
+    Button closeButton;
+    StringWidget statusWidget;
+    StringWidget poolDescWidget;
+    StringWidget notAllowedWidget;
+    StringWidget notAllowedHintWidget;
+    private int closeButtonY;
 
     private boolean lastAllowed = false;
     private int lastIntervalIndex = 0;
@@ -51,6 +61,7 @@ public class SettingsScreen extends Screen {
     private long resetConfirmTime = 0;
 
     public static boolean settingsScreenOpen = false;
+    public static SettingsScreen currentInstance = null;
 
     public SettingsScreen() {
         super(Component.translatable("crazyshifts.screen.title"));
@@ -59,24 +70,54 @@ public class SettingsScreen extends Screen {
     @Override
     protected void init() {
         settingsScreenOpen = true;
+        currentInstance = this;
         lastAllowed = false;
 
         int centerX = width / 2;
-        int startY = 30;
-        int lineHeight = 22;
-        int sliderWidth = 250;
-        int buttonWidth = 110;
-        int spacing = 28;
+        int contentWidth = Math.min(300, Math.max(200, width - 40));
+        int statusWidth = width - 20;
+        int descWidth = width - 20;
+        int sliderHeight = 20;
+        int sliderSpacing = 4;
+        int lineHeight = 12;
+        int buttonHeight = 20;
+        int buttonSpacing = 4;
+        int extraSpacing = 8;
+
+        int numSliders = 3;
+        int poolRowHeight = 20;
+        int descHeight = lineHeight;
+        int actionRowHeight = buttonHeight;
+        int closeHeight = buttonHeight;
+
+        int totalContentHeight = numSliders * sliderHeight
+                + (numSliders - 1) * sliderSpacing
+                + poolRowHeight
+                + descHeight
+                + actionRowHeight
+                + extraSpacing
+                + closeHeight;
+
+        int availableHeight = height - 40;
+        int startY;
+        if (totalContentHeight <= availableHeight) {
+            startY = (height - totalContentHeight) / 2;
+        } else {
+            int minSpacing = Math.max(2, (availableHeight - (numSliders * sliderHeight + poolRowHeight + descHeight + actionRowHeight + closeHeight)) / 4);
+            startY = 20;
+            sliderSpacing = minSpacing;
+            extraSpacing = minSpacing;
+        }
 
         int y = startY;
 
-        statusWidget = new StringWidget(centerX - sliderWidth / 2, y, sliderWidth, lineHeight,
+        statusWidget = new StringWidget(centerX - statusWidth / 2, y, statusWidth, lineHeight,
                 Component.translatable("crazyshifts.screen.status.loading"), font);
-        statusWidget.setMaxWidth(sliderWidth);
+        // Don't call setMaxWidth so getWidth() returns the allocated width for layout assertions
         addRenderableWidget(statusWidget);
-        y += spacing;
+        y += lineHeight + extraSpacing;
 
-        intervalSlider = new SettableSlider(centerX - sliderWidth / 2, y, sliderWidth, lineHeight,
+        intervalSlider = new SettableSlider(centerX - contentWidth / 2, y, contentWidth, sliderHeight,
                 Component.translatable("crazyshifts.screen.interval", ClientSettings.formatInterval(INTERVAL_STEPS[0])), 0.0) {
             @Override
             protected void updateMessage() {
@@ -92,15 +133,15 @@ public class SettingsScreen extends Screen {
                 if (index != lastIntervalIndex) {
                     lastIntervalIndex = index;
                     if (!userDragging) {
-                        sendSettingsUpdate(); // keyboard change: no release event will follow
+                        sendSettingsUpdate();
                     }
                 }
             }
         };
         addRenderableWidget(intervalSlider);
-        y += spacing;
+        y += sliderHeight + sliderSpacing;
 
-        perShiftSlider = new SettableSlider(centerX - sliderWidth / 2, y, sliderWidth, lineHeight,
+        perShiftSlider = new SettableSlider(centerX - contentWidth / 2, y, contentWidth, sliderHeight,
                 Component.translatable("crazyshifts.screen.per_shift", 1), 0.0) {
             @Override
             protected void updateMessage() {
@@ -114,15 +155,15 @@ public class SettingsScreen extends Screen {
                 if (val != lastPerShift) {
                     lastPerShift = val;
                     if (!userDragging) {
-                        sendSettingsUpdate(); // keyboard change: no release event will follow
+                        sendSettingsUpdate();
                     }
                 }
             }
         };
         addRenderableWidget(perShiftSlider);
-        y += spacing;
+        y += sliderHeight + sliderSpacing;
 
-        madnessSlider = new SettableSlider(centerX - sliderWidth / 2, y, sliderWidth, lineHeight,
+        madnessSlider = new SettableSlider(centerX - contentWidth / 2, y, contentWidth, sliderHeight,
                 Component.translatable("crazyshifts.screen.madness", "1.0x"), 0.0) {
             @Override
             protected void updateMessage() {
@@ -138,52 +179,51 @@ public class SettingsScreen extends Screen {
                 if (index != lastMadnessIndex) {
                     lastMadnessIndex = index;
                     if (!userDragging) {
-                        sendSettingsUpdate(); // keyboard change: no release event will follow
+                        sendSettingsUpdate();
                     }
                 }
             }
         };
         addRenderableWidget(madnessSlider);
-        y += spacing;
+        y += sliderHeight + extraSpacing;
 
-        poolButton = CycleButton.<String>builder(val -> Component.translatable("crazyshifts.screen.pool." + val), POOL_VALUES[0])
+        int halfWidth = contentWidth / 2 - 2;
+        poolButton = CycleButton.<String>builder(val -> Component.translatable("crazyshifts.screen.pool.display." + val), POOL_VALUES[0])
                 .withValues(POOL_VALUES)
-                .create(centerX - sliderWidth / 2, y, sliderWidth, lineHeight,
+                .create(centerX - contentWidth / 2, y, halfWidth, poolRowHeight,
                         Component.translatable("crazyshifts.screen.pool.label"),
                         (button, value) -> {
                             lastPool = value;
                             sendSettingsUpdate();
-                            updatePoolExplanation();
+                            updatePoolDescription();
                         });
         addRenderableWidget(poolButton);
-        y += spacing;
-
-        poolExplanationWidget = new StringWidget(centerX - sliderWidth / 2, y, sliderWidth, lineHeight,
-                Component.translatable(POOL_EXPLANATIONS[0]), font);
-        poolExplanationWidget.setMaxWidth(sliderWidth);
-        addRenderableWidget(poolExplanationWidget);
-        y += spacing;
 
         mobsButton = CycleButton.onOffBuilder(lastMobs)
-                .create(centerX - sliderWidth / 2, y, sliderWidth, lineHeight,
+                .create(centerX + 4, y, halfWidth, poolRowHeight,
                         Component.translatable("crazyshifts.screen.mobs"),
                         (button, value) -> {
                             lastMobs = value;
                             sendSettingsUpdate();
                         });
         addRenderableWidget(mobsButton);
-        y += spacing + 10;
+        y += poolRowHeight + 2;
 
+        poolDescWidget = new StringWidget(centerX - descWidth / 2, y, descWidth, descHeight,
+                Component.translatable(POOL_DESCRIPTIONS[0]), font);
+        addRenderableWidget(poolDescWidget);
+        y += descHeight + extraSpacing;
+
+        int buttonWidth = (contentWidth - buttonSpacing * 2) / 3;
         startStopButton = Button.builder(Component.translatable("crazyshifts.screen.start"), button -> {
             sendAction(lastRunning ? "stop" : "start");
-        }).bounds(centerX - buttonWidth - 5, y, buttonWidth, lineHeight).build();
+        }).bounds(centerX - contentWidth / 2, y, buttonWidth, buttonHeight).build();
         addRenderableWidget(startStopButton);
 
         onceButton = Button.builder(Component.translatable("crazyshifts.screen.once"), button -> {
             sendAction("once");
-        }).bounds(centerX + 5, y, buttonWidth, lineHeight).build();
+        }).bounds(centerX - contentWidth / 2 + buttonWidth + buttonSpacing, y, buttonWidth, buttonHeight).build();
         addRenderableWidget(onceButton);
-        y += spacing;
 
         resetButton = Button.builder(Component.translatable("crazyshifts.screen.reset"), button -> {
             long now = System.currentTimeMillis();
@@ -195,24 +235,33 @@ public class SettingsScreen extends Screen {
                 resetConfirmTime = now;
                 resetButton.setMessage(Component.translatable("crazyshifts.screen.reset_confirm"));
             }
-        }).bounds(centerX - buttonWidth / 2, y, buttonWidth, lineHeight).build();
+        }).bounds(centerX - contentWidth / 2 + 2 * (buttonWidth + buttonSpacing), y, buttonWidth, buttonHeight).build();
         addRenderableWidget(resetButton);
-        y += spacing + 5;
+        y += buttonHeight + extraSpacing;
 
+        int closeWidth = buttonWidth;
         closeButton = Button.builder(Component.translatable("crazyshifts.screen.close"), button -> {
             onClose();
-        }).bounds(centerX - buttonWidth / 2, y, buttonWidth, lineHeight).build();
+        }).bounds(centerX - closeWidth / 2, y, closeWidth, buttonHeight).build();
         addRenderableWidget(closeButton);
 
+        // Not-an-operator view: two short lines (a StringWidget does not wrap: a long text is cut with '...').
         MutableComponent notAllowedText = Component.translatable("crazyshifts.screen.not_allowed")
                 .setStyle(Style.EMPTY.withColor(0xFF5555));
-        notAllowedWidget = new StringWidget(centerX - sliderWidth / 2, startY, sliderWidth, lineHeight * 4,
+        notAllowedWidget = new StringWidget(centerX - contentWidth / 2, startY, contentWidth, lineHeight,
                 notAllowedText, font);
-        notAllowedWidget.setMaxWidth(sliderWidth);
         notAllowedWidget.visible = false;
         addRenderableWidget(notAllowedWidget);
+        notAllowedHintWidget = new StringWidget(centerX - contentWidth / 2, startY + lineHeight + 2, contentWidth, lineHeight,
+                Component.translatable("crazyshifts.screen.not_allowed_hint"), font);
+        notAllowedHintWidget.visible = false;
+        addRenderableWidget(notAllowedHintWidget);
+        closeButtonY = closeButton.getY();
 
         updateWidgetsFromSettings();
+        centerLine(statusWidget);
+        centerLine(poolDescWidget);
+        syncFromServer();
     }
 
     @Override
@@ -224,6 +273,20 @@ public class SettingsScreen extends Screen {
             resetButton.setMessage(Component.translatable("crazyshifts.screen.reset"));
         }
 
+        syncFromServer();
+    }
+
+    /** Applies the last server answer to the widgets (also at the end of init(): no frame with stale or default controls). */
+    /** StringWidget has no alignment on 26.x: size the box to the text (plus margin) and centre it on the screen. */
+    private void centerLine(StringWidget w) {
+        if (w == null || font == null) return;
+        int textWidth = font.width(w.getMessage());
+        int boxWidth = Math.min(width - 4, textWidth + 16);
+        w.setWidth(boxWidth);
+        w.setX(width / 2 - boxWidth / 2);
+    }
+
+    private void syncFromServer() {
         ClientSettings.SettingsPayload payload = ClientSettings.last;
         if (payload != null && !anySliderDragging()) {
             boolean allowedChanged = payload.allowed() != lastAllowed;
@@ -259,17 +322,24 @@ public class SettingsScreen extends Screen {
 
     private void showNotAllowed(boolean show) {
         notAllowedWidget.visible = show;
+        notAllowedHintWidget.visible = show;
+        if (show) {
+            centerLine(notAllowedWidget);
+            centerLine(notAllowedHintWidget);
+        }
+        // the Close button stays; in the not-allowed view it sits right under the two lines
+        closeButton.setY(show ? notAllowedHintWidget.getY() + 30 : closeButtonY);
         statusWidget.visible = !show;
         intervalSlider.visible = !show;
         perShiftSlider.visible = !show;
         madnessSlider.visible = !show;
         poolButton.visible = !show;
-        poolExplanationWidget.visible = !show;
+        poolDescWidget.visible = !show;
         mobsButton.visible = !show;
         startStopButton.visible = !show;
         onceButton.visible = !show;
         resetButton.visible = !show;
-        closeButton.visible = !show;
+        closeButton.visible = true;
     }
 
     private void updateWidgetsFromSettings() {
@@ -284,7 +354,7 @@ public class SettingsScreen extends Screen {
         }
         if (poolButton != null) {
             poolButton.setValue(lastPool);
-            updatePoolExplanation();
+            updatePoolDescription();
         }
         if (mobsButton != null) {
             mobsButton.setValue(lastMobs);
@@ -296,14 +366,16 @@ public class SettingsScreen extends Screen {
             String statusKey = lastRunning ? "crazyshifts.screen.status.running" : "crazyshifts.screen.status.stopped";
             statusWidget.setMessage(Component.translatable(statusKey,
                     ClientSettings.formatInterval(INTERVAL_STEPS[lastIntervalIndex]), lastShiftedCount));
+            centerLine(statusWidget);
         }
     }
 
-    private void updatePoolExplanation() {
-        if (poolExplanationWidget != null) {
+    private void updatePoolDescription() {
+        if (poolDescWidget != null) {
             int idx = Arrays.asList(POOL_VALUES).indexOf(lastPool);
             if (idx >= 0) {
-                poolExplanationWidget.setMessage(Component.translatable(POOL_EXPLANATIONS[idx]));
+                poolDescWidget.setMessage(Component.translatable(POOL_DESCRIPTIONS[idx]));
+                centerLine(poolDescWidget);
             }
         }
     }
@@ -329,12 +401,14 @@ public class SettingsScreen extends Screen {
     @Override
     public void onClose() {
         settingsScreenOpen = false;
+        currentInstance = null;
         super.onClose();
     }
 
     @Override
     public void removed() {
         settingsScreenOpen = false;
+        currentInstance = null;
         super.removed();
     }
 
@@ -343,13 +417,7 @@ public class SettingsScreen extends Screen {
         return false;
     }
 
-    /**
-     * Extension of AbstractSliderButton that exposes a public setter for the slider value.
-     * This allows the settings screen to update slider positions from server payloads
-     * without fighting the user's drag (the value is sent on release, or at once for keyboard changes).
-     */
-    private abstract class SettableSlider extends AbstractSliderButton {
-        /** True from the mouse press to the release: the value is sent once, on release, not on every pixel. */
+    public abstract class SettableSlider extends AbstractSliderButton {
         protected boolean userDragging;
 
         public SettableSlider(int x, int y, int width, int height, Component message, double value) {
@@ -381,5 +449,12 @@ public class SettingsScreen extends Screen {
         return (intervalSlider != null && intervalSlider.userDragging)
                 || (perShiftSlider != null && perShiftSlider.userDragging)
                 || (madnessSlider != null && madnessSlider.userDragging);
+    }
+
+    public List<net.minecraft.client.gui.components.AbstractWidget> getTestWidgets() {
+        return children().stream()
+                .filter(w -> w instanceof net.minecraft.client.gui.components.AbstractWidget)
+                .map(w -> (net.minecraft.client.gui.components.AbstractWidget) w)
+                .toList();
     }
 }

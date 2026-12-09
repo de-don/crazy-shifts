@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -26,8 +27,10 @@ import net.minecraft.resources.Identifier;
  * A dedicated server never loads this class.
  */
 public class CrazyShiftsClient implements ClientModInitializer {
-    // GLFW_KEY_K = 75 (key 'K'), using int literal for cross-version compatibility (GLFW not exposed in 26.3)
-    private static final int KEY_K = 75;
+    // Key codes were RENUMBERED in Minecraft 26.3 (K: 75 -> 14), and a game constant is inlined by the compiler, so
+    // a literal or InputConstants.KEY_K would be right for only one version in a one-jar mod. The key NAME is stable:
+    // resolve the code at run time.
+    private static final int KEY_K = InputConstants.getKey("key.keyboard.k").getValue();
 
     public static final KeyMapping SETTINGS_KEY = new KeyMapping(
             "key.crazyshifts.settings",
@@ -69,7 +72,11 @@ public class CrazyShiftsClient implements ClientModInitializer {
 
         // On disconnect, reset all block shifts so a server's shifts don't leak into single player or another server
         ClientPlayConnectionEvents.DISCONNECT.register((handler, minecraft) -> {
-            Minecraft.getInstance().execute(() -> BlockShifts.resetAll());
+            Minecraft.getInstance().execute(() -> {
+                BlockShifts.resetAll();
+                ClientSettings.last = null; // the next world or server must not show this one's settings
+                openWhenAnswered = false;
+            });
         });
 
         // Poll key binding on client tick
@@ -84,8 +91,9 @@ public class CrazyShiftsClient implements ClientModInitializer {
                 // Note: we don't check client.screen (field gone in 26.2/26.3).
                 // If another screen is open, its key handler will likely consume the click first.
 
-                // Check if the server has the mod (can send SettingsPayload)
-                if (!ClientPlayNetworking.canSend(SettingsPayload.TYPE)) {
+                // Check if the server has the mod (can send SettingsPayload).
+                // In single player (integrated server), the mod is always present if installed on the client.
+                if (!client.hasSingleplayerServer() && !ClientPlayNetworking.canSend(SettingsPayload.TYPE)) {
                     client.player.sendSystemMessage(Component.translatable("crazyshifts.screen.not_on_server"));
                     return;
                 }

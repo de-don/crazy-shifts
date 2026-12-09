@@ -31,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Settings file is now written atomically (temp file + move) like the shifts file.
 - Settings loaded on `SERVER_STARTED`, saved on every change and on `SERVER_STOPPING`.
+- Settings file: numbers are written with a dot in every language (`%.3f` used the system locale: a Russian or German game wrote `1,500` and lost the value on load).
+- Settings screen, found by a real client test: sliders now send their value on mouse release (and at once for keyboard changes); all widgets fit a 854x480 window; the pool button shows a short name; centred status lines; the not-an-operator view shows two readable lines and a Close button; the 'screen open' flag is cleared whenever the screen is replaced; the previous world's settings are no longer shown in the next world.
+- The default key `K` works on Minecraft 26.3 (key codes were renumbered; the code is now resolved by key name at run time).
+
+### Tested
+- Client gametest (`./gradlew runClientGameTest`): real game window, real mouse drags and key presses, screenshots in `docs/screenshots`; passes on 26.1.2, 26.2 and 26.3.
+- Binary check of the one jar against 26.1, 26.1.2, 26.2, 26.3: 0 missing members (`docs/check_binary_compat.py`).
 
 ## [0.1.0] - 2026-12-08
 
