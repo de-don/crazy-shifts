@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Settings persistence**: New `Settings` class with validation, JSON serialization, and atomic file persistence to `<world>/crazyshifts_settings.json` (separate from `crazyshifts.json`).
 - **Admin settings screen backend**: Serverbound payloads `SettingsRequestPayload`, `SettingsUpdatePayload`, `ActionPayload` and clientbound `SettingsPayload`.
+- **Admin settings screen (client)**: `SettingsScreen` with interval slider (1..3600 s in stepped values), changes-per-shift slider (1..50), madness slider (0.1x..3.0x), pool cycle button (all/attributes/rules/time/blocks), mobs toggle, Start/Stop, Shift once, Reset everything (with confirmation), and Close. Key binding `K` (default, unbound in vanilla) registered via Fabric's `KeyMappingHelper`, category "Crazy Shifts".
 - **Network synchronization**: Settings are synced to all online admins when changed via commands or network payloads.
 - **New commands**:
   - `/crazy set interval <seconds>` — set timer interval (1..86400)
@@ -18,8 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `/crazy settings` — print all settings and timer state
 - **Permission enforcement**: Every serverbound payload re-checks operator level 2 (gamemaster) on the server using `Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(player.createCommandSourceStack())`.
 - **Rate limiting**: Server ignores more than 20 serverbound payloads per second per player.
-- **Client receiver**: `CrazyShiftsClient` now receives `SettingsPayload` and stores it in `ClientSettings.last` for the future settings screen.
-- **Unit tests**: Comprehensive tests for `Settings` class (clamping, validation, JSON round-trip, lenient parsing, file persistence).
+- **Client receiver**: `CrazyShiftsClient` now receives `SettingsPayload` and stores it in `ClientSettings.last` for the settings screen.
+- **Unit tests**: Comprehensive tests for `Settings` class (clamping, validation, JSON round-trip, lenient parsing, file persistence); `ClientSettings` helpers (interval/madness mapping, formatting, round-trip); language files (en_us.json and ru_ru.json have identical keys, all used keys present).
 - **Game tests**: Tests for new commands, payload handlers (admin vs non-admin), actions (start/stop/once/reset), rate limiting, and permissions.
 
 ### Changed

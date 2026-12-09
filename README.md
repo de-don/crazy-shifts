@@ -12,7 +12,31 @@ Install the mod on the **server** and on **clients**. When both sides have the m
 
 Players **without the mod can still join and play**. For them, mining speed and movement properties (destroy time, friction, speed factor, jump factor) will mismatch the server and feel laggy/jerky. Explosion resistance is server-only and always correct.
 
-Admin settings (interval, count, madness, pool, mobs) are stored per world in `crazyshifts_settings.json` and synced to clients that have the mod, so an admin settings screen (planned) can show and change them.
+Admin settings (interval, count, madness, pool, mobs) are stored per world in `crazyshifts_settings.json` and synced to clients that have the mod.
+
+## Settings screen (admin, operators permission level 2)
+
+**Key binding**: `K` (default, unbound by default in vanilla) — opens the settings screen. Can be rebound in Controls → Crazy Shifts.
+
+**Who can use it**: Only operators (permission level 2 / gamemaster). In single player, cheats must be allowed (LAN world with cheats on, or creative mode). Non-admins see a clear message: "Only operators (permission level 2) can change Crazy Shifts. In single player, allow cheats."
+
+**What the screen shows**:
+- Status line: "Running every N s — X parameters shifted" or "Stopped — X parameters shifted"
+- Interval slider: 1, 2, 5, 10, 15, 30, 45, 60, 90, 120, 180, 300, 600, 900, 1800, 3600 seconds (shown as "30 s", "5 min", "1 hour")
+- Changes per shift slider: 1..50
+- Madness slider: 0.1x .. 3.0x in 0.1x steps (shown as "Madness 1.0x")
+- Shift pool cycle button: All / Attributes / Rules / Time / Blocks — with a one-line explanation of the current choice
+- Mobs toggle: on/off (whether attribute shifts also apply to mobs)
+- Start/Stop button: label follows the running state
+- Shift once button: triggers an immediate shift
+- Reset everything button: dangerous — first click turns it red-ish with "Click again to confirm", confirms only if clicked again within 5 seconds
+- Close button
+
+**Behaviour**: Every changed widget sends a `SettingsUpdatePayload` with ALL current values to the server (sliders send on release, toggles/cycle immediately). Buttons send an `ActionPayload`. The server replies with a fresh `SettingsPayload`; the screen re-reads it every tick and updates status/labels/widget values without fighting the user's drag. If the server says `allowed=false`, the screen shows only the permission message.
+
+**Single player**: Works in single player (integrated server) with cheats allowed. The screen does not pause the game (`isPauseScreen = false`), so the admin sees shifts happen live.
+
+**Servers**: Works on any server where the mod is installed. Players without the mod installed on the client cannot open the screen (key does nothing) and see "Crazy Shifts is not on this server" if they try.
 
 ## Commands (operators, permission level 2)
 
