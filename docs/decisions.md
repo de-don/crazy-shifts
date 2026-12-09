@@ -58,6 +58,14 @@ again. Idea and requirements: `~/Projects/minecraft-mod-ideas/crazy-shifts.md`.
 4. Settings screen (Cloth Config as in the older mods) and the shift log.
 5. Release: Modrinth page, per-version file decisions as in `~/.hermes/skills/software-development/fabric-mod-release`.
 
+## Settings screen — server side (Step C, 2026-12-09)
+- **Why a separate settings file (`crazyshifts_settings.json`)**: The shifts file (`crazyshifts.json`) is owned by `ShiftState` and stores the accumulated parameter values. Mixing run configuration (interval, count, madness, pool, mobs) with shift data would make the file format less clear and couple two different concerns. A separate file lets us evolve the settings schema independently, and the settings are small enough that a plain JSON file is trivial to manage.
+- **Why the server re-checks permissions on every payload**: The commands already require permission level 2 (gamemaster) via `Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)`. A network payload could be sent by a modded/hacked client that bypasses the command parser, so the server must verify `Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(player.createCommandSourceStack())` for every serverbound payload (`SettingsRequestPayload`, `SettingsUpdatePayload`, `ActionPayload`). Non-admins get a `SettingsPayload` with `allowed=false` and no state changes. This check is identical on 26.1, 26.2, and 26.3 (verified with `javap` on `ServerPlayer.createCommandSourceStack()` and `Commands.LEVEL_GAMEMASTERS`).
+- **Why a rate limit (20 payloads/second/player)**: A modded client could flood the server with `SettingsUpdatePayload` or `ActionPayload` packets, causing CPU waste or state thrashing. A simple per-player counter (reset every second) bounds the impact. The limit is generous for legitimate use (a settings screen might send a few updates per second) but stops abuse. The counter is in-memory only; no persistence needed.
+- **Why `Settings` is plain Java with no Minecraft types**: Unit testable without bootstrapping the game. The same class is used on the server and (via `ClientSettings`) on the client. Validation clamps or ignores bad input instead of throwing, so a corrupted file or a malformed packet never crashes the server.
+- **Why `running` and `shiftedCount` are runtime-only in `Settings`**: `running` (the timer) is started/stopped by an admin each session; it should not auto-resume on world load. `shiftedCount` is a session statistic for the UI. Neither belongs in the persisted config.
+- **Why `pool` and `mobs` commands now persist**: Previously they were runtime-only. Making them persist means an admin's preferred pool and mobs setting survives a server restart, which is the expected behavior for a "settings" screen.
+
 ## Building locally
 JDK 25: `~/.hermes/tools/jdk25/jdk-25.0.5.1+2/Contents/Home` (no system Java on this Mac).
 `export JAVA_HOME=...; ./gradlew build --no-daemon`; other versions:

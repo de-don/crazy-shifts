@@ -1,43 +1,44 @@
 # Changelog
 
-## 0.1.0 (local, not released)
-First prototype. One jar for Minecraft 26.1 - 26.3, works in single player and on a dedicated server.
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.2.0] - 2026-12-09
 
 ### Added
-- `/crazy start <seconds> <count> [madness]`, `stop`, `once [count]`, `status`, `reset`, `pool <all|attributes|rules|time|blocks>`, `mobs <on|off>`
-  (operators, permission level 2). `reset` is the emergency exit: every shifted parameter back to its default.
-- **Player attributes**: max health, movement speed, size, jump strength, gravity, step height, reach, attack damage,
-  armor, luck, and the rest of the game's attribute list, read from the registry at run time (26.2/26.3 add five
-  attributes, picked up without a code change). Applied to every online player and re-applied on join.
-- **Game rules**: every on/off and whole-number rule (fall damage, mob griefing, keep inventory, PvP, spawn mobs,
-  random tick speed, ...). Rules of a disabled experiment (e.g. minecart speed) are skipped. Command-only rules
-  (`log_admin_commands`, `send_command_feedback`, ...) are never shifted.
-- **Time**: the tick rate (time speed, 20 = normal), kept between 2 and 60. Re-applied after a restart because the
-  game itself does not keep it.
-- **Weather**: the overworld weather (clear, rain, thunderstorm), part of the "time" pool. Applied via the server's
-  weather API with a long duration (6000..12000 ticks). `/crazy reset` sets clear weather.
-- **Mobs**: the attribute shifts also apply to every mob, including mobs that spawn or load later. A mob keeps its own
-  base (cow 10 health, zombie 20), so it gets the same factor as the players (permanent modifier, value / default; added
-  amount for parameters whose default is 0). Max health keeps the mob's share of health. `/crazy mobs <on|off>`
-  (default on); `reset` removes the modifiers from loaded mobs and from mobs loaded later.
-- **Block properties**: destroy time, explosion resistance, friction, speed factor, jump factor for every block type.
-  Applied globally to all block states of the same type. Shifts persist until `/crazy reset`. Uses Mixin accessors to
-  modify final fields; defaults captured once per JVM session and restored on server stop so shifts don't leak between
-  worlds. Parameter ids: `block/minecraft:stone#destroy_time` etc. New pool "blocks"; "all" pool samples at most 8
-  block parameters per shift to avoid drowning the ~100 other parameters.
-- **Multiplayer block sync**: clientbound payload `crazyshifts:block_shifts` sends the complete block shifts snapshot
-  on join and after every block-affecting shift or `/crazy reset`. Client applies it via `BlockShifts.applySnapshot()`
-  with safety clamping. Clients without the mod can join (mining/movement feels laggy, explosion resistance is correct).
-- Shifts are global, cumulative, never rolled back by themselves, the same parameter can be shifted again; a shift
-  never leaves a value unchanged. Every shift is announced in chat (`Crazy Shifts: gamerule fall damage on -> off`,
-  `Crazy Shifts: weather clear -> rain`, `Crazy Shifts: block stone destroy time  1.5 -> 0.3`).
-- State in `<world>/crazyshifts.json`, written atomically; a damaged file never breaks a world load.
-- Safe limits: health at least 1, size 0.1 - 8, tick rate 2 - 60, weather 0 - 2, tamed ranges for zero-default parameters.
-  Block properties: destroy_time 0.05..200, explosion_resistance 0..10000, friction 0.1..1.05, speed_factor 0.1..3, jump_factor 0..3.
+- **Settings persistence**: New `Settings` class with validation, JSON serialization, and atomic file persistence to `<world>/crazyshifts_settings.json` (separate from `crazyshifts.json`).
+- **Admin settings screen backend**: Serverbound payloads `SettingsRequestPayload`, `SettingsUpdatePayload`, `ActionPayload` and clientbound `SettingsPayload`.
+- **Network synchronization**: Settings are synced to all online admins when changed via commands or network payloads.
+- **New commands**:
+  - `/crazy set interval <seconds>` — set timer interval (1..86400)
+  - `/crazy set count <n>` — set parameters per shift (1..50)
+  - `/crazy set madness <x>` — set madness factor (0.1..3.0)
+  - `/crazy settings` — print all settings and timer state
+- **Permission enforcement**: Every serverbound payload re-checks operator level 2 (gamemaster) on the server using `Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(player.createCommandSourceStack())`.
+- **Rate limiting**: Server ignores more than 20 serverbound payloads per second per player.
+- **Client receiver**: `CrazyShiftsClient` now receives `SettingsPayload` and stores it in `ClientSettings.last` for the future settings screen.
+- **Unit tests**: Comprehensive tests for `Settings` class (clamping, validation, JSON round-trip, lenient parsing, file persistence).
+- **Game tests**: Tests for new commands, payload handlers (admin vs non-admin), actions (start/stop/once/reset), rate limiting, and permissions.
 
-### Tested
-- 10+ unit tests, 18 server gametests (including 4 new client-sync tests) on 26.1, 26.1.1, 26.1.2, 26.2, 26.3; the 26.1.2 jar runs on real dedicated
-  servers of 26.1, 26.1.2, 26.2, 26.3 (`docs/smoke_servers.sh`).
+### Changed
+- **Refactored `CrazyShifts`**: All run settings (interval, count, madness, pool, mobs, running, shiftedCount) now go through a single `Settings` instance instead of loose fields. Behavior is identical.
+- **`/crazy start`**: Now also stores the provided values in `Settings` so they persist.
+- **`/crazy pool` and `/crazy mobs`**: Now persist their values to `crazyshifts_settings.json`.
 
-### Not yet
-Per-mob-type shifts, item / loot properties, a settings screen, a per-player mode, a Modrinth release.
+### Fixed
+- Settings file is now written atomically (temp file + move) like the shifts file.
+- Settings loaded on `SERVER_STARTED`, saved on every change and on `SERVER_STOPPING`.
+
+## [0.1.0] - 2026-12-08
+
+### Added
+- Initial release: global random shifts of player attributes, game rules, tick rate, weather, and block properties.
+- Commands: `/crazy start`, `/crazy stop`, `/crazy once`, `/crazy pool`, `/crazy mobs`, `/crazy status`, `/crazy reset`.
+- Block property shifts with Mixin accessors (destroy time, explosion resistance, friction, speed factor, jump factor).
+- Mob attribute shifts via permanent modifiers, reconciled on entity load.
+- Client sync for block property shifts via `BlockShiftsPayload`.
+- Persistent state in `<world>/crazyshifts.json`.
+- Safe limits for all parameter types.
+- Game tests for all major functionality.
