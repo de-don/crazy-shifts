@@ -8,9 +8,9 @@
 		"denis"
 	],
 	"contact": {
-		"homepage": "https://github.com/de-don/crazyshifts",
-		"sources": "https://github.com/de-don/crazyshifts",
-		"issues": "https://github.com/de-don/crazyshifts/issues"
+		"homepage": "https://github.com/de-don/crazy-shifts",
+		"sources": "https://github.com/de-don/crazy-shifts",
+		"issues": "https://github.com/de-don/crazy-shifts/issues"
 	},
 	"license": "CC0-1.0",
 	"icon": "assets/crazyshifts/icon.png",

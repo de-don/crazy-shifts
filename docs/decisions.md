@@ -51,41 +51,14 @@ again. Idea and requirements: `~/Projects/minecraft-mod-ideas/crazy-shifts.md`.
 - **Why clients without the mod can join**: The payload is registered via `PayloadTypeRegistry.clientboundPlay()` but `ServerPlayNetworking.canSend(player, TYPE)` checks if the client announced support during login. Players without the mod simply don't receive the snapshot; their local blocks stay at defaults, causing prediction mismatches (rubber-banding on mining/movement) but the server's authority on explosion resistance and other server-only properties remains correct.
 - **Why `ClientPlayConnectionEvents.DISCONNECT` resets blocks**: When a player leaves a server with active shifts, the static `Block` objects must not keep those shifts for the next single-player world or another server. `BlockShifts.resetAll()` on disconnect (run on the client thread) cleans this up. In single player, the integrated server stop also calls `resetAll()`; calling it twice is harmless.
 
+## Done since the first plan
+- Admin settings screen on vanilla widgets (key K), no Cloth Config / Mod Menu (user decision, one jar for 26.1-26.3): verified by a real client gametest on 26.1.2, 26.2 and 26.3.
+- Mobs, block properties with client sync, weather, settings persistence.
+- Repository `de-don/crazy-shifts` (private until the first release), CI matrix on 26.1, 26.1.1, 26.1.2, 26.2, 26.3 green.
+
 ## Next (not built)
-1. Day time / weather (optional), `/crazy pool` presets in the settings screen.
-2. Per-player mode (the user chose global for now).
-3. Items, loot.
-4. Settings screen (Cloth Config as in the older mods) and the shift log.
-5. Release: Modrinth page, per-version file decisions as in `~/.hermes/skills/software-development/fabric-mod-release`.
-
-## Settings screen — server side (Step C, 2026-12-09)
-- **Why a separate settings file (`crazyshifts_settings.json`)**: The shifts file (`crazyshifts.json`) is owned by `ShiftState` and stores the accumulated parameter values. Mixing run configuration (interval, count, madness, pool, mobs) with shift data would make the file format less clear and couple two different concerns. A separate file lets us evolve the settings schema independently, and the settings are small enough that a plain JSON file is trivial to manage.
-- **Why the server re-checks permissions on every payload**: The commands already require permission level 2 (gamemaster) via `Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)`. A network payload could be sent by a modded/hacked client that bypasses the command parser, so the server must verify `Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(player.createCommandSourceStack())` for every serverbound payload (`SettingsRequestPayload`, `SettingsUpdatePayload`, `ActionPayload`). Non-admins get a `SettingsPayload` with `allowed=false` and no state changes. This check is identical on 26.1, 26.2, and 26.3 (verified with `javap` on `ServerPlayer.createCommandSourceStack()` and `Commands.LEVEL_GAMEMASTERS`).
-- **Why a rate limit (20 payloads/second/player)**: A modded client could flood the server with `SettingsUpdatePayload` or `ActionPayload` packets, causing CPU waste or state thrashing. A simple per-player counter (reset every second) bounds the impact. The limit is generous for legitimate use (a settings screen might send a few updates per second) but stops abuse. The counter is in-memory only; no persistence needed.
-- **Why `Settings` is plain Java with no Minecraft types**: Unit testable without bootstrapping the game. The same class is used on the server and (via `ClientSettings`) on the client. Validation clamps or ignores bad input instead of throwing, so a corrupted file or a malformed packet never crashes the server.
-- **Why `running` and `shiftedCount` are runtime-only in `Settings`**: `running` (the timer) is started/stopped by an admin each session; it should not auto-resume on world load. `shiftedCount` is a session statistic for the UI. Neither belongs in the persisted config.
-- **Why `pool` and `mobs` commands now persist**: Previously they were runtime-only. Making them persist means an admin's preferred pool and mobs setting survives a server restart, which is the expected behavior for a "settings" screen.
-
-## Settings screen — client side (Step D, 2026-12-09)
-- **Why a `Screen` over server payloads with server-side permission re-check**: The screen is a client-side GUI that sends `SettingsUpdatePayload`/`ActionPayload` and receives `SettingsPayload`. The server already re-checks permissions on every payload (Step C), so the client screen doesn't need its own permission logic — it just shows the `allowed=false` message if the server denies access. This keeps the server authoritative and the client dumb.
-- **Why `setScreenAndShow` instead of `setScreen`**: `Minecraft.setScreen(Screen)` and the field `Minecraft.screen` are gone/changed in 26.2 and 26.3. `Minecraft.setScreenAndShow(Screen)` exists in all three versions (26.1, 26.2, 26.3) — verified with `javap` on the merged jars. Using only `setScreenAndShow` ensures the one jar works across all versions.
-- **Why `isPauseScreen = false`**: The screen must not pause the game in single player so the admin sees shifts happen live (health changing, blocks updating, etc.). `isPauseScreen()` is identical on 26.1-26.3 (verified with `javap`).
-- **Why key `K` (unbound by default)**: `GLFW.GLFW_KEY_K` is not bound by default in vanilla Minecraft 26.x (checked against default keybinds). Avoided common keys like `G`, `H`, `J`, `L`, `P`, `C`, `V`, `B`, `N`, `M` which have default bindings. The key is registered via Fabric's `KeyMappingHelper.registerKeyMapping()` with a custom category `crazyshifts:crazyshifts` (translation key `key.category.crazyshifts`), verified identical on all three versions and Fabric API 0.155.3+/0.161.0+/0.167.0+.
-- **Why own `settingsScreenOpen` flag instead of `Minecraft.screen`**: `Minecraft.screen` field is gone in 26.2/26.3. The static flag `SettingsScreen.settingsScreenOpen` is set in `init()` and cleared in `onClose()`/`removed()`, giving reliable screen state tracking without relying on changed internals.
-- **Why sliders send on release, not on drag**: `AbstractSliderButton.applyValue()` is called only when the mouse is released (or keyboard interaction ends). The screen overrides `applyValue()` to send `SettingsUpdatePayload` only then, avoiding packet spam during drag. The server still receives all current values in each payload (not deltas), so it stays the source of truth.
-- **Why `ClientSettings` helpers are pure Java**: `intervalSecondsToIndex`, `madnessToIndex`, `formatInterval`, etc. are in `ClientSettings` (common code, no Minecraft imports) so they are unit-testable without bootstrapping the game. Round-trip and clamping tests verify correctness.
-- **Why language files tested**: Unit test `LanguageFilesTest` reads `en_us.json` and `ru_ru.json` from classpath resources, parses keys with a simple regex (no JSON library), and asserts both files have identical keys and that every key used in `SettingsScreen`/`CrazyShiftsClient` appears in both. The author is Russian, so `ru_ru.json` is maintained alongside `en_us.json`.
-
-## Building locally
-JDK 25: `~/.hermes/tools/jdk25/jdk-25.0.5.1+2/Contents/Home` (no system Java on this Mac).
-`export JAVA_HOME=...; ./gradlew build --no-daemon`; other versions:
-`./gradlew build -Pminecraft_version=26.2 -Pfabric_api_version=0.161.0+26.2 --no-daemon`.
-
-## Cross-version lessons from the client gametest (2026-12-09)
-- **Run the client test, it finds what reviews cannot**: `./gradlew runClientGameTest` (also with `-Pminecraft_version=26.3 -Pfabric_api_version=0.167.0+26.3` and 26.2 / 0.161.0+26.2) opens a real game window, creates a single-player world, presses K, drags the sliders with simulated mouse input, clicks the buttons and takes screenshots (`build/run/clientGameTest/screenshots`, copies in `docs/screenshots`). It found: sliders that never sent anything, widgets off screen, a truncated message, a stale 'screen open' flag, and the two renumbering bugs below. A test that calls `setSliderValue`/`applyValue` by reflection proves nothing: drive everything through `TestInput`.
-- **Minecraft 26.3 renumbered mouse buttons and key codes** (`InputConstants.MOUSE_BUTTON_LEFT` 0 -> 1, `KEY_K` 75 -> 14, `KEY_RIGHT` 262 -> 79). A game constant is inlined by javac, so a number written in the mod, or `InputConstants.KEY_K` in a one-jar mod, is right for ONE version only. In the mod resolve by NAME at run time (`InputConstants.getKey("key.keyboard.k").getValue()`); in the gametest use the constants (compiled against each version). `TestInput.setCursorPos` takes WINDOW PIXELS = GUI units * `Window.getGuiScale()`.
-- A slider moves by 1/(width-8) of its range per arrow key press: a keyboard test needs many presses.
-- `StringWidget` has no alignment on 26.x and cuts a too-long text with an ellipsis (no wrapping): size the box to the text and centre it, keep lines short.
-- **Binary check for the one-jar rule**: a source build per version recompiles against the new jar and cannot show a missing method. `docs/check_binary_compat.py <mod.jar> <minecraft-merged.jar>...` lists every game member the jar references that the other version's jar lacks (0 missing on 26.1, 26.1.2, 26.2, 26.3 for the 26.1.2 build; its positive control is `Minecraft.setScreen`, which 26.2/26.3 removed). It cannot see changed CONSTANTS or behaviour: the gametests cover those.
-- Never rely on `Minecraft.screen` / `Minecraft.setScreen` (gone in 26.2/26.3): open screens with `setScreenAndShow`, keep your own 'open' flag and clear it in `removed()`, not only `onClose()`.
-- Stale client state: `ClientSettings.last` is cleared on disconnect, otherwise the next world briefly shows the previous world's settings.
+1. Release 0.2.0: Modrinth page (text in `docs/modrinth_description.md`), tag `v0.2.0` only after the user's yes.
+2. Day time as a parameter; `/crazy pool` presets and a shift log in the settings screen.
+3. Per-player mode (the user chose global for now).
+4. Items, loot.
+5. A new Minecraft (26.4) = a new CI matrix row, then widen the range in `fabric.mod.json`.
