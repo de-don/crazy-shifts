@@ -101,12 +101,13 @@ public class CrazyShifts implements ModInitializer {
             availableRules = server.getGameRules().availableRules().collect(java.util.stream.Collectors.toSet());
             stateFile = server.getWorldPath(LevelResource.ROOT).resolve(FILE_NAME);
             state = ShiftState.load(stateFile);
-            for (String banned : BANNED_RULES) {
-                String ruleId = RULE_PREFIX + "minecraft:" + banned;
+            temporaryAge.clear();
+            for (String name : java.util.stream.Stream.concat(ALWAYS_ON_RULES.stream(), TEMPORARY_RULES.stream()).toList()) {
+                String ruleId = RULE_PREFIX + "minecraft:" + name;
                 if (state.values().containsKey(ruleId)) {
                     state.remove(ruleId);
                     applyEverywhere(server, ruleId, defaultOf(ruleId));
-                    LOGGER.info("Crazy Shifts: game rule {} is no longer shifted, set back to its default", banned);
+                    LOGGER.info("Crazy Shifts: game rule {} is set back to its default (always-on or temporary rule)", name);
                 }
             }
             Path settingsFile = server.getWorldPath(LevelResource.ROOT).resolve(Settings.fileName());
@@ -170,14 +171,21 @@ public class CrazyShifts implements ModInitializer {
             "command_block_output", "send_command_feedback", "max_command_forks", "max_command_sequence_length",
             "max_block_modifications");
 
+    /** Game rules that are never shifted: drops must always fall, or the End (blaze rods, ender pearls) is out of reach. */
+    static final java.util.Set<String> ALWAYS_ON_RULES = java.util.Set.of("mob_drops", "block_drops", "entity_drops");
+
     /**
-     * Game rules that would make the game unbeatable or uncraftable: no drops (no blaze rods or ender pearls for the
-     * End), no mob spawning, dead spawners, no crafting recipes, no portal to the Nether. They are never shifted, and a
-     * value left by an older version of the mod is set back to the default on world start.
+     * Game rules that may be shifted, but a non-default value only lasts {@link #TEMPORARY_SHIFTS} shifts and is then set
+     * back to the default (announced in chat): they can make the game hard for a while, never unbeatable.
      */
-    static final java.util.Set<String> BANNED_RULES = java.util.Set.of("mob_drops", "block_drops", "entity_drops",
-            "spawn_mobs", "spawn_monsters", "spawner_blocks_work", "limited_crafting",
-            "allow_entering_nether_using_portals");
+    static final java.util.Set<String> TEMPORARY_RULES = java.util.Set.of("spawn_mobs", "spawn_monsters",
+            "spawner_blocks_work", "limited_crafting", "allow_entering_nether_using_portals");
+
+    /** How many shifts a temporary rule keeps its changed value. */
+    static final int TEMPORARY_SHIFTS = 3;
+
+    /** Shifts since each temporary rule left its default (in memory: after a restart they are all back at the default). */
+    private final java.util.Map<String, Integer> temporaryAge = new java.util.HashMap<>();
 
     /** Game rules usable in this world: some belong to an experiment that is not enabled (null = not known yet). */
     private static volatile java.util.Set<GameRule<?>> availableRules;
@@ -188,7 +196,7 @@ public class CrazyShifts implements ModInitializer {
         for (GameRule<?> rule : BuiltInRegistries.GAME_RULE) {
             Identifier key = BuiltInRegistries.GAME_RULE.getKey(rule);
             java.util.Set<GameRule<?>> usable = availableRules;
-            if (key == null || SKIPPED_RULES.contains(key.getPath()) || BANNED_RULES.contains(key.getPath()) || (usable != null && !usable.contains(rule))) {
+            if (key == null || SKIPPED_RULES.contains(key.getPath()) || ALWAYS_ON_RULES.contains(key.getPath()) || (usable != null && !usable.contains(rule))) {
                 continue;
             }
             Object def = rule.defaultValue();
@@ -297,6 +305,7 @@ public class CrazyShifts implements ModInitializer {
 
     /** One shift now: plans changes, stores them, applies them to every online player and tells everyone. */
     int shiftNow(MinecraftServer server) {
+        restoreExpiredTemporaryRules(server);
         List<ShiftPlanner.Shift> shifts = planner.plan(poolParams(), id -> state.get(id, defaultOf(id)), settings.perShift(),
                 settings.madness());
         boolean blockShifted = false;
@@ -307,6 +316,13 @@ public class CrazyShifts implements ModInitializer {
                 state.set(s.id(), s.newValue());
             }
             applyEverywhere(server, s.id(), s.newValue());
+            if (isTemporaryRule(s.id())) {
+                if (state.values().containsKey(s.id())) {
+                    temporaryAge.put(s.id(), 0);
+                } else {
+                    temporaryAge.remove(s.id());
+                }
+            }
             if (s.id().startsWith("block/")) {
                 blockShifted = true;
             }
@@ -320,6 +336,30 @@ public class CrazyShifts implements ModInitializer {
         }
         broadcastSettingsToAdmins(server);
         return shifts.size();
+    }
+
+    private static boolean isTemporaryRule(String id) {
+        return id.startsWith(RULE_PREFIX) && TEMPORARY_RULES.contains(id.substring(id.indexOf(':') + 1));
+    }
+
+    /** Ages the temporary rules by one shift and puts those that reached the limit back to the default. */
+    private void restoreExpiredTemporaryRules(MinecraftServer server) {
+        for (var it = temporaryAge.entrySet().iterator(); it.hasNext();) {
+            var e = it.next();
+            int age = e.getValue() + 1;
+            if (age < TEMPORARY_SHIFTS) {
+                e.setValue(age);
+                continue;
+            }
+            String id = e.getKey();
+            double old = state.get(id, defaultOf(id));
+            state.remove(id);
+            double def = defaultOf(id);
+            applyEverywhere(server, id, def);
+            server.getPlayerList().broadcastSystemMessage(Component.literal("Crazy Shifts: " + pretty(id) + "  "
+                    + fmt(id, old) + " -> " + fmt(id, def) + " (back to normal)"), false);
+            it.remove();
+        }
     }
 
     /** The parameters the current pool allows. */
@@ -504,6 +544,7 @@ public class CrazyShifts implements ModInitializer {
             applyEverywhere(server, id, defaultOf(id));
         }
         state.clear();
+        temporaryAge.clear();
         BlockShifts.resetAll();
         save();
         settings.shiftedCount(0);

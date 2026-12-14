@@ -50,8 +50,8 @@ public final class Safety {
 			java.util.Map.entry("mining_efficiency", new double[] { 0.0, 100.0 }),
 			java.util.Map.entry("submerged_mining_speed", new double[] { 0.0, 20.0 }),
 			java.util.Map.entry("block_break_speed", new double[] { 0.0, 100.0 }),
-			// Damage dealt (players and, by factor, mobs): a zombie hits for 3, so x5 is 15 and the cap keeps hits survivable.
-			java.util.Map.entry("attack_damage", new double[] { 0.25, 5.0 }),
+			// Damage dealt (players and, by factor, mobs): at most x10 of the default (a zombie hits for 3, so up to 30).
+			java.util.Map.entry("attack_damage", new double[] { 0.25, 10.0 }),
 			java.util.Map.entry("attack_knockback", new double[] { 0.0, 10.0 }),
 			java.util.Map.entry("safe_fall_distance", new double[] { 0.0, 200.0 }),
 			java.util.Map.entry("waypoint_transmit_range", new double[] { 0.0, 1000.0 }),
