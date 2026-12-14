@@ -211,11 +211,19 @@ public class CrazyShifts implements ModInitializer {
      * What a fresh player has for an attribute (movement speed is 0.1 for a player, 0.7 in the registry), so factors,
      * the "default" in the log and the mob modifiers are relative to the value the player really starts with.
      */
+    @SuppressWarnings("unchecked")
     static double baseDefault(Holder<Attribute> h) {
         try {
-            var supplier = net.minecraft.world.entity.ai.attributes.DefaultAttributes.getSupplier(EntityType.PLAYER);
-            if (supplier.hasAttribute(h)) {
-                return supplier.getBaseValue(h);
+            // The player entity type is looked up by id: the EntityType.PLAYER constant is not in every 26.x version.
+            Identifier playerId = Identifier.tryParse("minecraft:player");
+            EntityType<? extends LivingEntity> player = playerId == null ? null
+                    : (EntityType<? extends LivingEntity>) BuiltInRegistries.ENTITY_TYPE.get(playerId)
+                            .map(ref -> (EntityType<?>) ref.value()).orElse(null);
+            if (player != null) {
+                var supplier = net.minecraft.world.entity.ai.attributes.DefaultAttributes.getSupplier(player);
+                if (supplier.hasAttribute(h)) {
+                    return supplier.getBaseValue(h);
+                }
             }
         } catch (RuntimeException e) {
             // no supplier: the registry default below
