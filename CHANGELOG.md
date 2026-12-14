@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- Game rules that would make the game unbeatable are never shifted any more: `mob_drops`, `block_drops`, `entity_drops`, `spawn_mobs`, `spawn_monsters`, `spawner_blocks_work`, `limited_crafting`, `allow_entering_nether_using_portals`. A value left by an older version is set back to the default on world start.
+- Limits: max health 1..50 (was 200), armor 0..30, attack damage 0.25..5.
+- A stored attribute value is kept inside the safe window when it is applied (old or hand-edited save files).
+
+### Fixed
+- The default of an attribute is now what a fresh player really has (movement speed 0.1, not the registry's 0.7), so shifts, the chat log and the mob factors are relative to the real start value.
+- A shift that lands back on the default value removes the entry (no more "x -> x" lines in `/crazy status`).
+
 ## [0.2.0] - 2026-12-09
 
 ### Added

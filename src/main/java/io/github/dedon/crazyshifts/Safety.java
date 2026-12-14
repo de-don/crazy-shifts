@@ -18,7 +18,7 @@ public final class Safety {
 	 */
 	private static final java.util.Map<String, double[]> LIMITS = java.util.Map.ofEntries(
 			// Health below 1 kills instantly and never recovers: keep at least a half heart.
-			java.util.Map.entry("max_health", new double[] { 1.0, 200.0 }),
+			java.util.Map.entry("max_health", new double[] { 1.0, 50.0 }),
 			// Size: 0.0625..16 is the game's range, but past 0.1..8 the camera and collisions break down.
 			java.util.Map.entry("scale", new double[] { 0.1, 8.0 }),
 			java.util.Map.entry("gravity", new double[] { 0.005, 0.5 }),
@@ -44,13 +44,14 @@ public final class Safety {
 			java.util.Map.entry("respawn_radius", new double[] { 0.0, 64.0 }),
 			// Parameters that default to 0 and have a +-1024 game range: crazy, but not absurd.
 			java.util.Map.entry("luck", new double[] { -50.0, 50.0 }),
-			java.util.Map.entry("armor", new double[] { 0.0, 60.0 }),
+			java.util.Map.entry("armor", new double[] { 0.0, 30.0 }),
 			java.util.Map.entry("armor_toughness", new double[] { 0.0, 40.0 }),
 			java.util.Map.entry("max_absorption", new double[] { 0.0, 60.0 }),
 			java.util.Map.entry("mining_efficiency", new double[] { 0.0, 100.0 }),
 			java.util.Map.entry("submerged_mining_speed", new double[] { 0.0, 20.0 }),
 			java.util.Map.entry("block_break_speed", new double[] { 0.0, 100.0 }),
-			java.util.Map.entry("attack_damage", new double[] { 0.0, 200.0 }),
+			// Damage dealt (players and, by factor, mobs): a zombie hits for 3, so x5 is 15 and the cap keeps hits survivable.
+			java.util.Map.entry("attack_damage", new double[] { 0.25, 5.0 }),
 			java.util.Map.entry("attack_knockback", new double[] { 0.0, 10.0 }),
 			java.util.Map.entry("safe_fall_distance", new double[] { 0.0, 200.0 }),
 			java.util.Map.entry("waypoint_transmit_range", new double[] { 0.0, 1000.0 }),

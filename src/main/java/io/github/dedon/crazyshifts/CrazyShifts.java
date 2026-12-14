@@ -101,6 +101,14 @@ public class CrazyShifts implements ModInitializer {
             availableRules = server.getGameRules().availableRules().collect(java.util.stream.Collectors.toSet());
             stateFile = server.getWorldPath(LevelResource.ROOT).resolve(FILE_NAME);
             state = ShiftState.load(stateFile);
+            for (String banned : BANNED_RULES) {
+                String ruleId = RULE_PREFIX + "minecraft:" + banned;
+                if (state.values().containsKey(ruleId)) {
+                    state.remove(ruleId);
+                    applyEverywhere(server, ruleId, defaultOf(ruleId));
+                    LOGGER.info("Crazy Shifts: game rule {} is no longer shifted, set back to its default", banned);
+                }
+            }
             Path settingsFile = server.getWorldPath(LevelResource.ROOT).resolve(Settings.fileName());
             settings = Settings.load(settingsFile);
             running(false);
@@ -162,6 +170,15 @@ public class CrazyShifts implements ModInitializer {
             "command_block_output", "send_command_feedback", "max_command_forks", "max_command_sequence_length",
             "max_block_modifications");
 
+    /**
+     * Game rules that would make the game unbeatable or uncraftable: no drops (no blaze rods or ender pearls for the
+     * End), no mob spawning, dead spawners, no crafting recipes, no portal to the Nether. They are never shifted, and a
+     * value left by an older version of the mod is set back to the default on world start.
+     */
+    static final java.util.Set<String> BANNED_RULES = java.util.Set.of("mob_drops", "block_drops", "entity_drops",
+            "spawn_mobs", "spawn_monsters", "spawner_blocks_work", "limited_crafting",
+            "allow_entering_nether_using_portals");
+
     /** Game rules usable in this world: some belong to an experiment that is not enabled (null = not known yet). */
     private static volatile java.util.Set<GameRule<?>> availableRules;
 
@@ -171,7 +188,7 @@ public class CrazyShifts implements ModInitializer {
         for (GameRule<?> rule : BuiltInRegistries.GAME_RULE) {
             Identifier key = BuiltInRegistries.GAME_RULE.getKey(rule);
             java.util.Set<GameRule<?>> usable = availableRules;
-            if (key == null || SKIPPED_RULES.contains(key.getPath()) || (usable != null && !usable.contains(rule))) {
+            if (key == null || SKIPPED_RULES.contains(key.getPath()) || BANNED_RULES.contains(key.getPath()) || (usable != null && !usable.contains(rule))) {
                 continue;
             }
             Object def = rule.defaultValue();
@@ -190,6 +207,22 @@ public class CrazyShifts implements ModInitializer {
         return key == null ? null : BuiltInRegistries.GAME_RULE.get(key).map(h -> (GameRule<?>) h.value()).orElse(null);
     }
 
+    /**
+     * What a fresh player has for an attribute (movement speed is 0.1 for a player, 0.7 in the registry), so factors,
+     * the "default" in the log and the mob modifiers are relative to the value the player really starts with.
+     */
+    static double baseDefault(Holder<Attribute> h) {
+        try {
+            var supplier = net.minecraft.world.entity.ai.attributes.DefaultAttributes.getSupplier(EntityType.PLAYER);
+            if (supplier.hasAttribute(h)) {
+                return supplier.getBaseValue(h);
+            }
+        } catch (RuntimeException e) {
+            // no supplier: the registry default below
+        }
+        return h.value().getDefaultValue();
+    }
+
     static List<ShiftPlanner.Param> attributeParams() {
         List<ShiftPlanner.Param> out = new ArrayList<>();
         for (Attribute a : BuiltInRegistries.ATTRIBUTE) {
@@ -202,7 +235,8 @@ public class CrazyShifts implements ModInitializer {
                 min = ranged.getMinValue();
                 max = ranged.getMaxValue();
             }
-            out.add(new ShiftPlanner.Param(id.toString(), a.getDefaultValue(), min, max));
+            Holder<Attribute> holder = holder(id.toString());
+            out.add(new ShiftPlanner.Param(id.toString(), holder == null ? a.getDefaultValue() : baseDefault(holder), min, max));
         }
         return out;
     }
@@ -222,6 +256,21 @@ public class CrazyShifts implements ModInitializer {
         state.values().forEach((id, value) -> applyOne(player, id, value));
     }
 
+    /** A stored attribute value kept inside the safe window (an old file may hold a value the limits no longer allow). */
+    static double safeValue(String id, double value) {
+        Holder<Attribute> h = holder(id);
+        if (h == null) {
+            return value;
+        }
+        double min = Double.NEGATIVE_INFINITY, max = Double.POSITIVE_INFINITY;
+        if (h.value() instanceof RangedAttribute ranged) {
+            min = ranged.getMinValue();
+            max = ranged.getMaxValue();
+        }
+        double[] w = Safety.window(new ShiftPlanner.Param(id, baseDefault(h), min, max));
+        return Math.max(w[0], Math.min(w[1], value));
+    }
+
     private static void applyOne(ServerPlayer player, String id, double value) {
         Holder<Attribute> h = holder(id);
         if (h == null) {
@@ -229,6 +278,7 @@ public class CrazyShifts implements ModInitializer {
         }
         AttributeInstance inst = player.getAttribute(h);
         if (inst != null) {
+            value = safeValue(id, value);
             inst.setBaseValue(value);
             // Max health: keep current health inside the new maximum so the player does not sit above it.
             if (id.endsWith(":max_health") && player.getHealth() > value) {
@@ -243,7 +293,11 @@ public class CrazyShifts implements ModInitializer {
                 settings.madness());
         boolean blockShifted = false;
         for (ShiftPlanner.Shift s : shifts) {
-            state.set(s.id(), s.newValue());
+            if (Math.abs(s.newValue() - defaultOf(s.id())) < 1e-9) {
+                state.remove(s.id());
+            } else {
+                state.set(s.id(), s.newValue());
+            }
             applyEverywhere(server, s.id(), s.newValue());
             if (s.id().startsWith("block/")) {
                 blockShifted = true;
@@ -325,7 +379,7 @@ public class CrazyShifts implements ModInitializer {
             return r.defaultValue() instanceof Boolean b ? (b ? 1.0 : 0.0) : ((Number) r.defaultValue()).doubleValue();
         }
         Holder<Attribute> h = holder(id);
-        return h == null ? 0.0 : h.value().getDefaultValue();
+        return h == null ? 0.0 : baseDefault(h);
     }
 
     /** Applies one value: to every online player for an attribute, to the server for a game rule, the time, the weather, or blocks. */
@@ -368,7 +422,7 @@ public class CrazyShifts implements ModInitializer {
                 inst.removeModifier(MOB_MODIFIER);
                 continue;
             }
-            double value = state.get(p.id(), p.defaultValue());
+            double value = safeValue(p.id(), state.get(p.id(), p.defaultValue()));
             AttributeModifier mod = p.defaultValue() == 0.0
                     ? new AttributeModifier(MOB_MODIFIER, value, AttributeModifier.Operation.ADD_VALUE)
                     : new AttributeModifier(MOB_MODIFIER, value / p.defaultValue() - 1.0,

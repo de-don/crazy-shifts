@@ -37,6 +37,10 @@ public final class ShiftState {
 		values.put(id, value);
 	}
 
+	public void remove(String id) {
+		values.remove(id);
+	}
+
 	public void clear() {
 		values.clear();
 	}
