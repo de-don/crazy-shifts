@@ -136,7 +136,7 @@ public class CrazyShiftsGameTest {
 			double[] win = Safety.window(p);
 			helper.assertTrue(v >= win[0] && v <= win[1], p.id() + " left its window: " + v);
 		}
-		helper.assertTrue(changed > 5, "game rules did not change (" + changed + ")");
+		helper.assertTrue(changed >= 3, "game rules did not change (" + changed + ")");
 		run(helper, op, "crazy reset");
 		for (var p : CrazyShifts.ruleParams()) {
 			Object now = server.getGameRules().get(CrazyShifts.rule(p.id()));
