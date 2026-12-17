@@ -11,6 +11,8 @@ Random, **global** shifts of the game's numbers. On a timer, a few parameters ch
 - Works in single player and on servers; players without the mod can still join
 - Every shift is announced in chat: `Crazy Shifts: max health 20 -> 4`
 
+![Admin settings screen](https://raw.githubusercontent.com/de-don/crazy-shifts/main/docs/screenshots/settings_open.png)
+
 ## Commands (operators)
 `/crazy start <seconds> <count> [madness]`, `/crazy stop`, `/crazy once [count]`, `/crazy status`, `/crazy reset`, `/crazy pool <all|attributes|rules|time|blocks>`, `/crazy mobs <on|off>`, `/crazy set interval|count|madness`, `/crazy settings`
 
