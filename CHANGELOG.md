@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-17
+
 ### Changed
 - Drops are never shifted: `mob_drops`, `block_drops`, `entity_drops` (no drops means no blaze rods or ender pearls). Five more rules can still be shifted, but only for 3 shifts, then they are set back to the default and the chat says so: `spawn_mobs`, `spawn_monsters`, `spawner_blocks_work`, `limited_crafting`, `allow_entering_nether_using_portals`. Values left by an older version are set back to the default on world start.
 - Limits: max health 1..50 (was 200), armor 0..30, attack damage 0.25..10 (at most x10 of the default, mobs get the same factor).
