@@ -20,6 +20,30 @@ class ShiftLogicTest {
 	private static final ShiftPlanner.Param LUCK = new ShiftPlanner.Param("minecraft:luck", 0, -1024, 1024);
 	private static final ShiftPlanner.Param SPEED = new ShiftPlanner.Param("minecraft:movement_speed", 0.1, 0, 1024);
 
+	// Floors that keep the player able to act ----------------------------------------
+
+	@Test
+	void playabilityFloorsHoldEvenAtMaxMadness() {
+		// id, vanilla default, game min, game max, floor the window must keep
+		Object[][] cases = {
+				{ "minecraft:jump_strength", 0.42, 0.0, 32.0, 0.2 },
+				{ "minecraft:movement_speed", 0.1, 0.0, 1024.0, 0.03 },
+				{ "minecraft:step_height", 0.6, 0.0, 10.0, 0.3 },
+				{ "minecraft:block_interaction_range", 4.5, 0.0, 64.0, 2.0 },
+				{ "minecraft:entity_interaction_range", 3.0, 0.0, 64.0, 2.0 },
+		};
+		ShiftPlanner planner = new ShiftPlanner(new Random(7));
+		for (Object[] c : cases) {
+			ShiftPlanner.Param p = new ShiftPlanner.Param((String) c[0], (double) c[1], (double) c[2], (double) c[3]);
+			double floor = (double) c[4];
+			assertEquals(floor, Safety.window(p)[0], 1e-9, p.id() + " window floor");
+			for (int i = 0; i < 3000; i++) {
+				double v = planner.newValue(p, 3.0);
+				assertTrue(v >= floor - 1e-9, p.id() + " fell below its floor: " + v);
+			}
+		}
+	}
+
 	// Block parameter tests ----------------------------------------------------------
 
 	@Test

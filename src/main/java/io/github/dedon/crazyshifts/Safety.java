@@ -22,11 +22,13 @@ public final class Safety {
 			// Size: 0.0625..16 is the game's range, but past 0.1..8 the camera and collisions break down.
 			java.util.Map.entry("scale", new double[] { 0.1, 8.0 }),
 			java.util.Map.entry("gravity", new double[] { 0.005, 0.5 }),
-			java.util.Map.entry("jump_strength", new double[] { 0.0, 3.0 }),
-			java.util.Map.entry("movement_speed", new double[] { 0.01, 2.0 }),
-			java.util.Map.entry("step_height", new double[] { 0.0, 10.0 }),
-			java.util.Map.entry("block_interaction_range", new double[] { 0.5, 64.0 }),
-			java.util.Map.entry("entity_interaction_range", new double[] { 0.5, 64.0 }),
+			// Floors that keep the player able to act, so a shift never soft-locks the world: jump (0.2 clears a slab),
+			// walk, step up a slab (step height 0.3) and reach the block / mob in front of them (2 blocks).
+			java.util.Map.entry("jump_strength", new double[] { 0.2, 3.0 }),
+			java.util.Map.entry("movement_speed", new double[] { 0.03, 2.0 }),
+			java.util.Map.entry("step_height", new double[] { 0.3, 10.0 }),
+			java.util.Map.entry("block_interaction_range", new double[] { 2.0, 64.0 }),
+			java.util.Map.entry("entity_interaction_range", new double[] { 2.0, 64.0 }),
 			java.util.Map.entry("camera_distance", new double[] { 0.0, 32.0 }),
 			// Time: ticks per second (20 = normal). Below 2 the world crawls, above 60 a weak PC cannot keep up.
 			java.util.Map.entry("world/tick_rate", new double[] { 2.0, 60.0 }),

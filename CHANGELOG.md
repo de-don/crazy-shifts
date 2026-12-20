@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Playability floors: a shift can no longer take the player below a jump strength of 0.2, a movement speed of 0.03, a step height of 0.3 or a block and entity reach of 2 blocks. Before, the player could get stuck in a pit (no jump, no step), unable to mine or hit anything, or nearly unable to move. A stored value below a floor is raised when it is applied (old saves).
+
 ## [0.3.0] - 2026-12-17
 
 ### Changed

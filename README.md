@@ -60,7 +60,7 @@ Every shift is announced in chat: `Crazy Shifts: max health  20 -> 4`, `Crazy Sh
 - Parameters: player attributes (max health, speed, size, ...), game rules (on/off and whole numbers), the tick rate (time speed), the weather (clear, rain, thunderstorm), and block properties (destroy time, explosion resistance, friction, speed factor, jump factor), all read from the live game registries (so the five new attributes in 26.2/26.3 are included; block list adapts to version).
 - Values live in `<world>/crazyshifts.json` and are re-applied to every player who joins.
 - Admin settings live in `<world>/crazyshifts_settings.json` (separate from the shifts file) and are loaded on world start, saved on every change and on world stop.
-- Safe limits keep the game from crashing (health at least 1, size 0.1 - 8, tick rate 2 - 60, weather 0 - 2, block destroy_time 0.05..200, explosion_resistance 0..10000, friction 0.1..1.05, speed_factor 0.1..3, jump_factor 0..3); `/crazy reset` undoes everything.
+- Safe limits keep the game from crashing or soft-locking (health at least 1, size 0.1 - 8, jump strength at least 0.2, movement speed at least 0.03, step height at least 0.3, block and entity reach at least 2, tick rate 2 - 60, weather 0 - 2, block destroy_time 0.05..200, explosion_resistance 0..10000, friction 0.1..1.05, speed_factor 0.1..3, jump_factor 0..3); `/crazy reset` undoes everything.
 - Block property shifts use Mixin accessors to modify `final` fields on `BlockBehaviour` and `BlockStateBase`. Defaults are captured once per JVM session (on first `SERVER_STARTED`) and restored on `SERVER_STOPPING`/`SERVER_STOPPED` so shifts don't leak between worlds in the same game session.
 
 ## Building
